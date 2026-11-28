@@ -177,8 +177,9 @@ class RecordingProxy(_Loopback):
 
     def start(self) -> RecordingProxy:
         proxy = self
-        # One client for every forwarded request; httpx clients are thread-safe.
-        self._client = httpx.Client(timeout=30)
+        # One client for every forwarded request to the loopback router; an ambient proxy
+        # never applies, and httpx clients are thread-safe.
+        self._client = httpx.Client(timeout=30, trust_env=False)
 
         class Handler(_QuietHandler):
             def do_POST(self):

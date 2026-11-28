@@ -11,10 +11,9 @@ in-flight writes are issue #29 and are not covered here.
 import asyncio
 import threading
 
-import httpx
 import pytest
 
-from api_helpers import RunningServer, healthy_gateway, make_app, token_of
+from api_helpers import RunningServer, healthy_gateway, loopback_client, make_app, token_of
 from gateway_helpers import (
     STAGING_OK,
     build_gateway,
@@ -487,7 +486,7 @@ def test_an_event_stream_stays_open_across_a_wait_and_ends_when_the_run_does(tmp
 
     with RunningServer(app) as server:
         base = f"http://{server.address[0]}:{server.address[1]}"
-        with httpx.Client(base_url=base, headers=auth, timeout=10) as client:
+        with loopback_client(base_url=base, headers=auth, timeout=10) as client:
             accepted = client.post(
                 "/relay/v1/runs",
                 json={"messages": [{"role": "user", "content": ASK_SERVICE_PROMPT}]},

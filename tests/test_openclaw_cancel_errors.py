@@ -21,10 +21,9 @@ import sys
 import threading
 import time
 
-import httpx
 import pytest
 
-from api_helpers import RUN_ID_HEADER, RunningServer, make_app, token_of
+from api_helpers import RUN_ID_HEADER, RunningServer, loopback_client, make_app, token_of
 from gateway_helpers import build_gateway, text_turn, tool_turn
 from helpers import ScriptedAdapter, make_capabilities, of_type
 from native_helpers import GatedAdapter
@@ -289,7 +288,7 @@ def test_a_native_events_disconnect_alone_does_not_cancel(tmp_path):
         (run_id,) = all_run_ids(gateway)
         headers = {"Authorization": f"Bearer {token_of(app)}"}
         with (
-            httpx.Client(base_url=running.origin, headers=headers, timeout=10) as client,
+            loopback_client(base_url=running.origin, headers=headers, timeout=10) as client,
             client.stream("GET", f"/relay/v1/runs/{run_id}/events") as events,
         ):
             assert events.status_code == 200

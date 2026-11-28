@@ -364,11 +364,12 @@ def test_the_wrapper_answers_only_on_select():
     server = ThreadingHTTPServer(("127.0.0.1", 0), wrapper.make_handler(lambda value: {"ok": 1}))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{server.server_address[1]}"
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
-        with urllib.request.urlopen(urllib.request.Request(f"{base}/select", b"{}")) as answer:
+        with opener.open(urllib.request.Request(f"{base}/select", b"{}")) as answer:
             assert json.load(answer) == {"ok": 1}
         with pytest.raises(urllib.error.HTTPError) as refused:
-            urllib.request.urlopen(urllib.request.Request(f"{base}/other", b"{}"))
+            opener.open(urllib.request.Request(f"{base}/other", b"{}"))
         assert refused.value.code == 404
     finally:
         server.shutdown()

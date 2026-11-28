@@ -3,9 +3,9 @@
 import asyncio
 from dataclasses import replace
 
-import httpx
 import pytest
 
+from api_helpers import loopback_async_client
 from helpers import ScriptedAdapter
 from launcher_helpers import write_config
 from recommendation_helpers import BODY, build_app
@@ -85,7 +85,7 @@ def test_loopback_lexical_answer_while_warmup_is_blocked(tmp_path):
         try:
             await asyncio.wait_for(adapter.entered.wait(), 3)
             port = server.servers[0].sockets[0].getsockname()[1]
-            async with httpx.AsyncClient(
+            async with loopback_async_client(
                 base_url=f"http://127.0.0.1:{port}",
                 headers={
                     "Authorization": "Bearer " + launched.app.state.application_token,
