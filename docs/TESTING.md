@@ -49,6 +49,36 @@ marker when the test drops below 10 seconds; the gap keeps a run near the line
 from churning the marker. The Windows job runs the same tests slower, so the
 Ubuntu job is the reference. The fast local subset leaves those tests out.
 
+### Optional coverage
+
+Coverage is a diagnostic, not a quality gate. It is not part of the default
+`pytest` run, the CI `check` job or a required check, and it has no
+`fail_under` threshold. Use it to find unexecuted modules and branches, not as
+a merge condition.
+
+```bash
+uv sync --extra coverage
+uv run --extra coverage pytest -n auto --dist loadfile \
+  --cov=relaymind --cov-branch \
+  --cov-report=term-missing:skip-covered \
+  --cov-report=html
+```
+
+For one file or package, narrow the source:
+
+```bash
+uv run --extra coverage pytest tests/test_x.py \
+  --cov=relaymind.x --cov-branch \
+  --cov-report=term-missing
+```
+
+The HTML report is written to `coverage-html/index.html`. Generated coverage
+files (`.coverage*`, `coverage-html/`, `coverage.xml`) stay untracked.
+
+Coverage only measures Python code imported by the pytest process. Subprocess
+scripts, Node/OpenClaw code and live tests are not traced without separate
+configuration, so 0% there does not mean dead code.
+
 ### Parallel tests in CI
 
 The core `check` job runs `pytest -n auto --dist loadfile` (pytest-xdist, in

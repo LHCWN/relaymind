@@ -48,6 +48,9 @@ dev = [
     "pytest-xdist>=3.6",
     "ruff>=0.6",
 ]
+coverage = [
+    "pytest-cov>=7.1.0",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/relaymind"]
@@ -65,6 +68,23 @@ markers = [
     "live: needs a local llama-server process and the pinned model artifact",
     "slow: takes 12 seconds or more in the check (ubuntu-latest) --durations report; left out of the fast local subset",
 ]
+
+[tool.coverage.run]
+source = ["src/relaymind"]
+branch = true
+relative_files = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+    "pragma: no cover",
+]
+
+[tool.coverage.html]
+directory = "coverage-html"
 
 [tool.ruff]
 target-version = "py312"
