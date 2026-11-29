@@ -12,6 +12,7 @@ import time
 from collections import OrderedDict
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from itertools import islice
 
 import httpx
 
@@ -31,6 +32,12 @@ MAX_OFFERS = MAX_IDS
 # past twice what the last rebuild kept, so kept offers that alone pass it never cause a rebuild
 # on every new offer.
 MAX_PAIRS = 100_000
+# Offered pairs over all kept offers: the size of MAX_OFFERS selects of 1,000 records. An offer
+# of a select by catalog revision holds up to 20,000 pairs, so the oldest offers are dropped
+# first to stay within this (spec 0.77; RM49).
+MAX_OFFER_PAIRS = MAX_OFFERS * 1000
+# Pairs one find_missing may carry. The question for the inference sends no more (spec 0.77).
+MAX_QUESTION_PAIRS = 1000
 # A remembered remote inference is asked again after this long, so a selector restarted with
 # local inference gets feedback again even if it never answers not_ready (spec 0.75).
 ASK_AGAIN_S = 600.0
@@ -82,6 +89,7 @@ class GuidanceFeedback:
         # Per offer, its (asset ID, content hash) pairs. Each pair object is shared through
         # `_pairs`, so many large offers that differ a little cost little (spec 0.75).
         self._offers: OrderedDict[int, tuple[tuple[str, str], ...]] = OrderedDict()
+        self._offer_pairs = 0  # The pairs of all kept offers together.
         self._pairs: dict[tuple[str, str], tuple[str, str]] = {}
         self._rebuild_above = MAX_PAIRS
         # Per remembered select: its offer and when it is forgotten.
@@ -105,12 +113,16 @@ class GuidanceFeedback:
                 # Keep only the pairs of offers still kept.
                 self._pairs = {pair: pair for offer in self._offers.values() for pair in offer}
                 self._rebuild_above = 2 * len(self._pairs)
-            self._offers[revision] = tuple(
+            offer = self._offers[revision] = tuple(
                 self._pairs.setdefault(pair, pair)
                 for pair in ((r["asset_id"], r["content_hash"]) for r in catalog)
             )
-            while len(self._offers) > MAX_OFFERS:
-                self._offers.popitem(last=False)
+            self._offer_pairs += len(offer)
+            # The newest offer always stays, so its own select can get its feedback.
+            while len(self._offers) > 1 and (
+                len(self._offers) > MAX_OFFERS or self._offer_pairs > MAX_OFFER_PAIRS
+            ):
+                self._offer_pairs -= len(self._offers.popitem(last=False)[1])
         self._ids[recommendation_id] = (revision, self._clock() + TTL_S)
         self._ids.move_to_end(recommendation_id)
         while len(self._ids) > MAX_IDS:
@@ -142,7 +154,7 @@ class GuidanceFeedback:
                         signal=item["signal"],
                     )
                 )
-        offered = [dict(asset_id=a, content_hash=h) for a, h in offer]
+        offered = [dict(asset_id=a, content_hash=h) for a, h in islice(offer, MAX_QUESTION_PAIRS)]
         not_offered = len(request["used"]) - len(used)
         return FeedbackJob(request["recommendation_id"], used, not_offered, offered)
 

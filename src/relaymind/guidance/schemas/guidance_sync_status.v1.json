@@ -1,13 +1,15 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://relaymind.local/schemas/guidance_sync_status.v1.json",
-  "description": "GuidanceSyncStatusV1 (spec 0.72 section 7.7; RM47; feedback counters spec 0.75, RM48). Counts of the last sync that reached the selector, and of selector feedback since the gateway started; no asset ID, path or text.",
+  "description": "GuidanceSyncStatusV1 (spec 0.72 section 7.7; RM47; feedback counters spec 0.75, RM48). Counts of the last sync that reached the selector, and of selector feedback and selects by catalog revision (spec 0.77, RM49) since the gateway started; no asset ID, path or text.",
   "type": "object",
   "additionalProperties": false,
   "required": [
     "schema_version", "enabled", "running", "last_outcome", "last_inference", "missing",
     "accepted", "rejected", "files_sent", "consecutive_failures", "retry_after_ms",
-    "feedback_enabled", "feedback_sent", "feedback_failed", "feedback_skipped"
+    "feedback_enabled", "feedback_sent", "feedback_failed", "feedback_skipped",
+    "catalog_enabled", "catalog_selects", "catalog_not_ready", "catalog_failed",
+    "catalog_synced"
   ],
   "properties": {
     "schema_version": {"const": 1},
@@ -24,6 +26,11 @@
     "feedback_enabled": {"type": "boolean"},
     "feedback_sent": {"type": "integer", "minimum": 0},
     "feedback_failed": {"type": "integer", "minimum": 0},
-    "feedback_skipped": {"type": "integer", "minimum": 0}
+    "feedback_skipped": {"type": "integer", "minimum": 0},
+    "catalog_enabled": {"type": "boolean"},
+    "catalog_selects": {"type": "integer", "minimum": 0},
+    "catalog_not_ready": {"type": "integer", "minimum": 0},
+    "catalog_failed": {"type": "integer", "minimum": 0},
+    "catalog_synced": {"type": "integer", "minimum": 0}
   }
 }

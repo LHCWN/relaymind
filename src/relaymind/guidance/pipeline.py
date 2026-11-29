@@ -142,6 +142,9 @@ class GuidanceSettings:
     sync_ms: int = 60000
     # Selector feedback (spec 0.75; RM48): off unless a loopback feedback URL is set.
     feedback_url: str | None = None
+    # Select by catalog revision above the offer limit (spec 0.77; RM49): off unless a loopback
+    # catalog URL is set.
+    catalog_url: str | None = None
 
 
 GUIDANCE_FIELDS = frozenset(f.name for f in fields(GuidanceSettings))
@@ -189,6 +192,10 @@ def parse_guidance_settings(value: Mapping) -> GuidanceSettings:
         if raw["sync_url"] is None or type(raw["feedback_url"]) is not str:
             raise ValueError("guidance feedback_url needs sync_url and must be text")
         validate_url(raw["feedback_url"])
+    if raw["catalog_url"] is not None:
+        if raw["sync_url"] is None or type(raw["catalog_url"]) is not str:
+            raise ValueError("guidance catalog_url needs sync_url and must be text")
+        validate_url(raw["catalog_url"])
     return GuidanceSettings(**raw)
 
 
@@ -708,11 +715,23 @@ def is_partial(mechanism: str) -> bool:
 
 
 async def _third_party(
-    run, request, settings, selector, text, recent, search, on_sync=None, on_selected=None
+    run,
+    request,
+    settings,
+    selector,
+    text,
+    recent,
+    search,
+    on_sync=None,
+    on_selected=None,
+    catalog=None,
+    on_catalog=None,
 ) -> dict | None:
     """The selector's admitted result, or None after recording why not."""
     started = run.clock()
-    offered: dict[str, Mapping] = {}
+    offered: Mapping[str, Mapping] = {}
+    # True once this answer asked for a catalog sync, which covers its own select's records.
+    catalog_sync = False
     # Word match answers in milliseconds, so a slow selector must leave it time to be the fallback.
     reserve = min(_FALLBACK_RESERVE_S, settings.total_ms / 1000 / 4) if settings.fallback else 0.0
 
@@ -720,8 +739,79 @@ async def _third_party(
         if run.remaining() - reserve <= 0:
             raise TimeoutError
 
+    def envelope(kinds) -> dict:
+        """The fields a select and a select by revision share."""
+        return dict(
+            recommendation_id=str(uuid.uuid4()),
+            task_id=f"guidance:{uuid.uuid4()}",
+            # Redaction can make a text a little longer than the request limit allows.
+            task_text=clip_bytes(text, MAX_TASK_BYTES),
+            # The latest words matter most, so a long earlier text keeps its end.
+            conversation=[dict(role="user", text=clip_end(recent, MAX_TASK_BYTES))]
+            if recent
+            else [],
+            scope={"user_id": "guidance", "workspace_id": "host"},
+            permissions=["assets.read"],
+            requested_kinds=kinds,
+            selection_scope="discovery",
+            host_snapshot_revision=None,
+            language_tags=["und"],
+            code_switched=False,
+            deadline_ms=max(1, (run.remaining() - reserve) * 1000),
+            candidate_limit=10,
+        )
+
+    async def by_revision():
+        """The selector's answer over every record of this request, or None (spec 0.77; RM49).
+
+        The selector must hold the revision that names exactly these records. Its answer is
+        admitted by the checks of a select against this request's own records, so an asset the
+        host no longer lists, or lists with other content, is refused whatever the selector holds.
+        """
+        nonlocal offered, catalog_sync
+        try:
+            # Hashing up to 20,000 entries takes a while; other requests keep the loop.
+            offer = await asyncio.to_thread(catalog.offer, request["assets"], run.redact)
+            kinds = sorted({a["kind"] for a in request["assets"]})
+            payload, asked = catalog.request(offer, envelope(kinds))
+            raw = await catalog.post(payload, SelectorContext(run.clock, check))
+            parsed = parse_asset_result(raw)
+            validate_against_offer(
+                parsed, asked, SelectorIdentity(settings.name, settings.version), http=True
+            )
+            outcome = parsed.data["outcome"]
+            if outcome == "unavailable":
+                raise _NotReady
+        except (TimeoutError, asyncio.CancelledError):
+            catalog.count("failed")
+            raise  # No time is left for the usual select either.
+        except Exception:
+            # The usual select still follows. The stage keeps this outcome, and its time is
+            # counted once, when the stage ends.
+            catalog.count("failed")
+            run.record("third_party", "failed")
+            return None
+        partial = outcome != "not_ready" and is_partial(parsed.data["mechanism"])
+        if on_catalog is not None and (outcome == "not_ready" or partial):
+            on_catalog(offer)
+            catalog_sync = True
+        if outcome == "not_ready":
+            # Not a failure: the selector does not hold this revision yet (spec 0.77).
+            catalog.count("not_ready")
+            return None
+        catalog.count("selects")
+        if on_selected is not None:
+            on_selected(asked.data["recommendation_id"], offer.number, offer.pairs())
+            run.recommendation_id = asked.data["recommendation_id"]
+        offered = offer.items
+        return parsed
+
     async def call():
         assets = request["assets"]
+        if len(assets) > MAX_OFFER_RECORDS and catalog is not None:
+            found = await by_revision()
+            if found is not None:
+                return found
         if len(assets) > MAX_OFFER_RECORDS:
             ranked = (await _rank(assets, tokenize(search))).items
             best = ranked[:MAX_OFFER_RECORDS]
@@ -731,31 +821,15 @@ async def _third_party(
             assets = best
 
         def build():
-            catalog = [_record(a, run.redact) for a in assets]
-            offered.update((r["asset_id"], a) for r, a in zip(catalog, assets, strict=True))
+            records = [_record(a, run.redact) for a in assets]
+            offered.update((r["asset_id"], a) for r, a in zip(records, assets, strict=True))
             kinds = sorted({a["kind"] for a in assets}) or ["skill", "mcp_tool"]
             return parse_asset_request(
                 dict(
+                    envelope(kinds),
                     schema_version=2,
-                    recommendation_id=str(uuid.uuid4()),
-                    task_id=f"guidance:{uuid.uuid4()}",
-                    # Redaction can make a text a little longer than the request limit allows.
-                    task_text=clip_bytes(text, MAX_TASK_BYTES),
-                    # The latest words matter most, so a long earlier text keeps its end.
-                    conversation=[dict(role="user", text=clip_end(recent, MAX_TASK_BYTES))]
-                    if recent
-                    else [],
-                    scope={"user_id": "guidance", "workspace_id": "host"},
-                    permissions=["assets.read"],
-                    requested_kinds=kinds,
-                    selection_scope="discovery",
-                    catalog_revision=int(canonical_digest(catalog)[:12], 16),
-                    host_snapshot_revision=None,
-                    language_tags=["und"],
-                    code_switched=False,
-                    catalog=catalog,
-                    deadline_ms=max(1, (run.remaining() - reserve) * 1000),
-                    candidate_limit=10,
+                    catalog_revision=int(canonical_digest(records)[:12], 16),
+                    catalog=records,
                 )
             )
 
@@ -778,7 +852,7 @@ async def _third_party(
         # A partial answer stands, and the pairs it could not rank still need a sync (spec 0.75).
         # Only a ranked or no_match answer can be partial.
         partial = outcome in ("ranked", "no_match") and is_partial(parsed.data["mechanism"])
-        if on_sync is not None and (not_ready or partial):
+        if on_sync is not None and (not_ready or partial) and not catalog_sync:
             # Only what a sync sends: the offered records, and each skill file's path and size.
             files = {
                 asset_id: dict(path=item["path"], size_bytes=item["size_bytes"])
@@ -810,6 +884,8 @@ async def run_guidance(
     clock: Callable[[], float] = time.monotonic,
     on_sync: Callable[[Sequence[Mapping], dict], None] | None = None,
     on_selected: Callable[[str, int, Sequence[Mapping]], None] | None = None,
+    catalog: object | None = None,
+    on_catalog: Callable[[object], None] | None = None,
 ) -> dict:
     """The stages of section 7.7, or the third-party selector with word match as its fallback.
 
@@ -817,6 +893,8 @@ async def run_guidance(
     and the skill files by asset ID, so the caller can sync after it answers (RM47).
     `on_selected(recommendation_id, catalog_revision, catalog)` hears every valid selector answer,
     and the result then carries that `recommendation_id` for feedback (RM48).
+    `catalog`, a SelectorCatalog, lets the selector rank a list above the offer limit by its
+    catalog revision, and `on_catalog(offer)` hears the offer to sync after the answer (RM49).
     """
     run = _Run(settings, clock, redact)
     assets = request["assets"]
@@ -841,6 +919,8 @@ async def run_guidance(
             with_recent,
             on_sync,
             on_selected,
+            catalog,
+            on_catalog,
         )
         if answer is not None:
             return _result(

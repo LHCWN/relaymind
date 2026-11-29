@@ -495,6 +495,12 @@ def test_the_status_route_counts_the_last_sync_and_names_no_asset():
         feedback_sent=0,
         feedback_failed=0,
         feedback_skipped=0,
+        # Spec 0.77 (RM49): off and zero without `guidance.catalog_url`.
+        catalog_enabled=False,
+        catalog_selects=0,
+        catalog_not_ready=0,
+        catalog_failed=0,
+        catalog_synced=0,
     )
     text = json.dumps(body)
     assert "pdf-merge" not in text and "weather" not in text and "/home" not in text

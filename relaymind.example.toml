@@ -187,7 +187,7 @@ routing = false
 [ui]
 mode = "live"
 
-# Per-prompt guidance (spec section 7.7; RM45 to RM48; docs/guidance.md). Disabled by default.
+# Per-prompt guidance (spec section 7.7; RM45 to RM49; docs/guidance.md). Disabled by default.
 # Proposes the few assets one prompt needs from the list the host sends. Needs no
 # index and no model. keywords: none, local (needs [local_model]) or external.
 # picker: none or external (needs [external_model]). External stages only run if set.
@@ -199,7 +199,8 @@ mode = "live"
 # max_picks = 8    # The most assets to name. A big workflow can need several.
 #
 # Or connect a third-party HTTP guidance selector (docs/guidance.md), optionally with
-# index sync (sync_url, RM47) and post-turn feedback (feedback_url, RM48; needs sync_url):
+# index sync (sync_url, RM47), post-turn feedback (feedback_url, RM48; needs sync_url) and
+# a select over the whole list above 1,000 assets (catalog_url, RM49; needs sync_url):
 # [guidance]
 # enabled = true
 # primary = "http"

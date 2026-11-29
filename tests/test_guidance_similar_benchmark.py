@@ -137,7 +137,7 @@ def indexing_selector(tmp_path):
     server = load_script_module("guidance_selector_server")
     index = server.SyncIndex([tmp_path])
     settings = GuidanceSettings(enabled=True)
-    state = dict(uploads=[], sync_fails=False, partial=False, mechanisms=[])
+    state = dict(uploads=[], sync_fails=False, partial=False, mechanisms=[], by_revision=0)
 
     def answer(value):
         result = asyncio.run(
@@ -155,10 +155,20 @@ def indexing_selector(tmp_path):
             state["uploads"].extend(value["assets"])
         return index.handle(value)
 
-    http = ThreadingHTTPServer(("127.0.0.1", 0), server.make_handler(answer, sync))
+    def by_revision(value):
+        result = asyncio.run(
+            server.select_by_revision(value, settings, name="router", version="1", index=index)
+        )
+        state["by_revision"] += result["outcome"] != "not_ready"
+        return result
+
+    handler = server.make_handler(answer, sync, None, by_revision)
+    http = ThreadingHTTPServer(("127.0.0.1", 0), handler)
     threading.Thread(target=http.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{http.server_port}"
-    yield SimpleNamespace(select=f"{base}/select", sync=f"{base}/sync", state=state)
+    yield SimpleNamespace(
+        select=f"{base}/select", sync=f"{base}/sync", catalog=f"{base}/catalog", state=state
+    )
     http.shutdown()
 
 
@@ -231,6 +241,38 @@ def test_sync_url_is_refused_above_one_offer_of_assets():
     """Above 1,000 assets each prompt offers its own subset, so no single sync covers the cases."""
     assert "1000" in harness.offer_problem(1001)
     assert harness.offer_problem(1000) is None
+
+
+def test_with_catalog_url_a_list_above_the_offer_limit_is_synced_whole(
+    indexing_selector, monkeypatch
+):
+    """Spec 0.77 section 7.7 (RM49, AC44): above one offer the selector is synced by catalog
+    revision, and every case is then ranked over every asset, not over each prompt's own subset."""
+    from relaymind.guidance import pipeline, sync
+
+    # 32 development assets against a limit of 20 in place of 1,000.
+    monkeypatch.setattr(pipeline, "MAX_OFFER_RECORDS", 20)
+    monkeypatch.setattr(sync, "CATALOG_PAGE_RECORDS", 20)
+    monkeypatch.setattr(harness, "MAX_OFFER_RECORDS", 20)
+    extra = ("--sync-url", indexing_selector.sync, "--catalog-url", indexing_selector.catalog)
+    report = asyncio.run(harness.run(_third_party(indexing_selector, *extra)))
+    assert report["offered"] == 32 and report["sync"]["outcome"] == "ready"
+    assert report["sync"]["status"]["catalog_synced"] == 1
+    assert all(row["stages"] == {"third_party": "ok"} for row in report["rows"])
+    assert all(not row["degraded"] for row in report["rows"])
+    # The warm-up's last select and every case were answered by revision.
+    assert indexing_selector.state["by_revision"] == 1 + len(report["rows"])
+    assert len(indexing_selector.state["uploads"]) == 32
+
+
+def test_catalog_url_needs_sync_url():
+    select, sync, catalog = (f"http://127.0.0.1:9/{name}" for name in ("select", "sync", "catalog"))
+    message = harness.arm_problem("third_party", None, None, select, catalog_url=catalog)
+    assert "--catalog-url needs --sync-url" in message
+    assert (
+        harness.arm_problem("third_party", None, None, select, sync_url=sync, catalog_url=catalog)
+        is None
+    )
 
 
 def test_a_no_match_from_the_synced_selector_is_ready(indexing_selector):

@@ -554,6 +554,7 @@ def _local_model(
 def _install_guidance(app, config: LauncherConfig, orchestrator) -> None:
     """The stateless guidance route with the configured stages (section 7.7). No connection now."""
     from relaymind.api.guidance import install_guidance_routes
+    from relaymind.guidance.catalog import SelectorCatalog
     from relaymind.guidance.feedback import GuidanceFeedback
     from relaymind.guidance.models import external_client, local_keyword_client
     from relaymind.guidance.sync import GuidanceSync
@@ -572,6 +573,8 @@ def _install_guidance(app, config: LauncherConfig, orchestrator) -> None:
     sync = GuidanceSync(settings) if settings.sync_url is not None else None
     # Feedback needs sync (spec 0.75; RM48), which settings parsing already checked.
     feedback = GuidanceFeedback(settings, sync) if settings.feedback_url is not None else None
+    # A select by catalog revision needs sync too (spec 0.77; RM49).
+    catalog = SelectorCatalog(settings, sync) if settings.catalog_url is not None else None
     install_guidance_routes(
         app,
         settings,
@@ -580,6 +583,7 @@ def _install_guidance(app, config: LauncherConfig, orchestrator) -> None:
         selector=selector,
         sync=sync,
         feedback=feedback,
+        catalog=catalog,
         redact=lambda text: redact_prompt(orchestrator.redactor, text),
     )
 
