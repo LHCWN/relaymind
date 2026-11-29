@@ -11,6 +11,7 @@ No external model and no credential. Scenario "hint": the model double says "ok"
 import argparse
 import json
 import os
+import queue
 import re
 import shutil
 import subprocess
@@ -120,19 +121,29 @@ picker = "none"
         [str(repo / ".venv/bin/relaymind"), "serve", "--config", str(config)],
         cwd=repo, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
     )
+    # Read the output on a thread, so the 60-second limit holds even if the gateway prints nothing.
+    lines: queue.Queue = queue.Queue()
+
+    def pump():
+        for line in process.stdout:
+            lines.put(line)
+        lines.put(None)  # The gateway closed its output: it has stopped.
+
+    threading.Thread(target=pump, daemon=True).start()
     token = None
     deadline = time.monotonic() + 60
-    while time.monotonic() < deadline:
-        line = process.stdout.readline()
-        if not line:
+    while token is None:
+        try:
+            line = lines.get(timeout=max(0.0, deadline - time.monotonic()))
+        except queue.Empty:
+            break
+        if line is None:
             break
         if line.startswith("Application token:"):
             token = line.split(":", 1)[1].strip()
-            break
     if token is None:
         process.kill()
-        raise SystemExit("the gateway did not start")
-    threading.Thread(target=lambda: [None for _ in process.stdout], daemon=True).start()
+        raise SystemExit("the gateway did not start within 60 seconds")
     return process, token
 
 
