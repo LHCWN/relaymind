@@ -6,8 +6,8 @@ model selects, and it is not an acceptance result.
 
 ## What ran
 
-- Linux x86-64, 8 CPUs, Python 3.14.4, one run, on a machine that also did other work (load average 1.3 to 1.4
-  when it ended). No external model, no local model and no credential.
+- Linux x86-64, 8 CPUs, Python 3.14.4, one run a cell, on a machine that also did other work (load average 1.2 to
+  1.4 when the runs ended). No external model, no local model and no credential.
 - `python scripts/guidance_catalog_benchmark.py --output-dir <folder>` with its defaults, on the code of this
   change. [`results.json`](results.json) is its output with every request row, and [`summary.md`](summary.md) its
   tables. The files hold no user name, host name or folder.

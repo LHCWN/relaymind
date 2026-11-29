@@ -79,9 +79,10 @@ pre-release development.
     sync and feedback exchange of a selector without `guidance.catalog_url`.
   - `scripts/guidance_selector_server.py --sync-root DIR` serves `/catalog` as the reference, and
     `--keywords glossary --glossary FILE` is a keyword stage with no model. `scripts/guidance_catalog_benchmark.py`
-    replays the same English and Chinese requests over 1,000, 2,000 and 5,000 assets in four orders against that
-    deterministic double (`docs/evidence/2026-11-29-selector-catalog-revision/`); its numbers are development
-    diagnostics of what reaches a selector, not of model quality.
+    replays the same English and Chinese requests over 1,000, 2,000 and 5,000 assets in four orders, and over
+    20,000 in two, against that deterministic double (`docs/evidence/2026-11-29-selector-catalog-revision/`); its
+    numbers are development diagnostics of what reaches a selector, not of model quality. Tests check the record's
+    tables against its recorded output.
   - `docs/SPECIFICATION.md` 0.77 is a new reviewed anchor in `src/relaymind/evaluation/asset_evidence.py`, subject
     to the owner's review.
 - Specification 0.74 (RM45; RM47; section 7.7): macro precision and macro recall are the main metrics for
