@@ -32,6 +32,15 @@ pre-release development.
     earlier revisions were; it is subject to the owner's review. A failed run sends nothing. The gateway remembers at most 1,024
     selects for at most one hour, sends one feedback at a time, and counts sent, failed and skipped feedback in
     `GET /relay/v1/guidance/sync`. `scripts/guidance_selector_server.py` serves `/feedback` too.
+- Specification 0.76 (RM45; RM46; AC41; section 7.7): the OpenClaw guidance plugin declares `>=2026.10.7 <2027.0.0-0` to the host,
+  the same range as the provider plugin since 0.70, instead of exactly `2026.10.7`. `relaymind openclaw guidance`
+  now sets guidance up on a later 2026 OpenClaw and says once that the release is unqualified; it still changes
+  nothing on an earlier release or a 2027 release. Only 2026.10.7 stays qualified, and the build pin is unchanged.
+  Before, a later host skipped the plugin, and a host set up with `maxSkillsInPrompt` 0 then gave the model no skill
+  list, no hint and no limit. A functional check with a model double on Linux saw the hint and the strict limit work
+  on 2026.10.7, 2026.10.34 and 2026.11.12 (`docs/evidence/2026-11-29-guidance-host-range/`); it is not a
+  qualification. No hook, request, limit or failure rule changes. `docs/SPECIFICATION.md` 0.76 is a new reviewed
+  anchor in `src/relaymind/evaluation/asset_evidence.py`, subject to the owner's review.
 - Specification 0.74 (RM45; RM47; section 7.7): macro precision and macro recall are the main metrics for
   comparing selectors. They cover one-skill prompts and big workflows. Every pick counts, and a prompt with no pick
   scores 0 for precision. For a one-skill prompt, recall is 1 when any acceptable asset was picked; for a workflow,

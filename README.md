@@ -42,6 +42,9 @@ relaymind openclaw guidance --tools-file ~/.relaymind/tools.json
 If the gateway stops for long, the model sees no skill list and no hint. Give it the list back with
 `openclaw config unset skills.limits.maxSkillsInPrompt`.
 
+The guidance plugin is tested on **OpenClaw 2026.10.7** and loads on later 2026 releases, where the command
+reports it as unqualified.
+
 [A small local model or a cheap external one](docs/guidance.md#set-it-up) improves mixed-language prompts and similar
 skills. To use your own selection algorithm, see
 [Connect your own algorithm](docs/guidance.md#connect-your-own-algorithm).

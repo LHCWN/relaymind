@@ -848,6 +848,52 @@ def test_a_host_release_the_plugin_does_not_declare_changes_nothing(
     assert "outside the range" in out.text
 
 
+# -- the guidance plugin's own declared range (spec 0.76; sections 7.5 and 7.7) --------------
+
+REAL_GUIDANCE_PLUGIN = openclaw_setup.GUIDANCE_PLUGIN_DIR
+
+
+def test_the_guidance_plugin_declares_the_same_range_as_the_provider_plugin():
+    """Spec 0.76: one declared range for both plugins; the build stays on the qualified release."""
+    package = json.loads((REAL_GUIDANCE_PLUGIN / "package.json").read_text("utf-8"))
+    compat, build = package["openclaw"]["compat"], package["openclaw"]["build"]
+    assert compat["pluginApi"] == openclaw_setup.DECLARED_RANGE
+    assert compat["minGatewayVersion"] == openclaw_setup.QUALIFIED_RELEASE_TEXT
+    assert build["openclawVersion"] == openclaw_setup.QUALIFIED_RELEASE_TEXT
+    assert build["pluginSdkVersion"] == openclaw_setup.QUALIFIED_RELEASE_TEXT
+
+
+def test_the_qualified_release_sets_up_guidance_without_a_note(host):
+    out = Out()
+    assert run(host, REAL_GUIDANCE_PLUGIN, out) == 0
+    assert "unqualified" not in out.text.lower()
+
+
+@pytest.mark.parametrize("version", ["2026.10.8", "2026.10.34", "2026.11.12", "2026.12.31"])
+def test_a_later_release_in_range_sets_up_guidance_and_is_called_unqualified(
+    host, monkeypatch, version
+):
+    """Spec 0.76: the real plugin installs on a later 2026 release, and the helper says so once."""
+    monkeypatch.setenv("STUB_VERSION", version)
+    out = Out()
+    assert run(host, REAL_GUIDANCE_PLUGIN, out) == 0
+    assert config_sets(host)["skills.limits.maxSkillsInPrompt"] == "0"
+    assert out.text.lower().count("unqualified") == 1
+    assert openclaw_setup.QUALIFIED_RELEASE_TEXT in out.text
+
+
+@pytest.mark.parametrize(
+    "version", ["2026.10.6", "2026.9.30", "2026.10.7-beta.1", "2027.0.0", "2027.0.0-beta.1"]
+)
+def test_a_release_outside_the_guidance_range_changes_nothing(host, monkeypatch, version):
+    """Spec 0.76: an earlier release and the next year are refused before any host change."""
+    monkeypatch.setenv("STUB_VERSION", version)
+    out = Out()
+    assert run(host, REAL_GUIDANCE_PLUGIN, out) == 2
+    assert host.changes() == []
+    assert "outside the range" in out.text
+
+
 def test_a_plugin_with_no_declared_release_is_refused(host, plugin):
     (plugin / "package.json").write_text("{}", encoding="utf-8")
     out = Out()
@@ -1168,3 +1214,29 @@ def test_the_spec_defines_the_helper_and_its_acceptance_row():
     text = (root / "docs/SPECIFICATION.md").read_text("utf-8")
     assert "**Host setup helper (spec 0.71; AC41).**" in text
     assert "| AC41 |" in text
+
+
+def test_the_spec_defines_the_guidance_plugins_declared_range():
+    """Spec 0.76, section 7.7: the range of section 7.5; loading is not qualification."""
+    root = Path(__file__).resolve().parent.parent
+    text = (root / "docs/SPECIFICATION.md").read_text("utf-8")
+    start = "**Declared host range (spec 0.76).**"
+    (paragraph,) = [p for p in text.split("\n\n") if p.startswith(start)]
+    assert openclaw_setup.DECLARED_RANGE in paragraph
+    assert "Loading is not qualification" in paragraph
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "docs/guidance.md",
+        "docs/guidance.zh-CN.md",
+        "integrations/openclaw/guidance-plugin/README.md",
+    ],
+)
+def test_the_guidance_guides_state_the_declared_range_and_the_one_qualified_release(name):
+    root = Path(__file__).resolve().parent.parent
+    text = (root / name).read_text("utf-8")
+    assert openclaw_setup.DECLARED_RANGE in text
+    assert openclaw_setup.QUALIFIED_RELEASE_TEXT in text
+    assert "refuses any other release" not in text and "拒绝其他版本" not in text

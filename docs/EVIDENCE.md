@@ -4392,3 +4392,28 @@ between runs.
 Cost: about 0.9 million input and 0.07 million output tokens of `glm-5.3-flash` for the new real turns, the
 discarded ones included, about $0.2 at Z.AI's listed prices. Selection used no external model. Latency is not compared: the machine also served other
 local models (load average 15 to 23 on 8 vCPU).
+
+## 2026-11-29 — Guidance plugin on later OpenClaw releases, functional check (RM45, RM46, AC41)
+
+A functional check with a model double, on Linux x86-64 with Node 24.22.1. It is not a qualification: 2026.10.7
+stays the only qualified OpenClaw release (spec 0.76, section 7.7). The script as run, its output and the limits
+are in [`evidence/2026-11-29-guidance-host-range/`](evidence/2026-11-29-guidance-host-range/README.md).
+
+Each cell is one real host turn: the real host of that release, the real guidance plugin, a real gateway with
+word-match guidance, and a model double on loopback that records the request. No external model and no credential
+were used. The prompt was "merge two pdf files", with three workspace skills beside the host's bundled ones and
+`skills.limits.maxSkillsInPrompt` 0.
+
+| Plugin declares | Host release | Hint in the prompt | Strict limit refused a skill that was not selected |
+| --- | --- | --- | --- |
+| `>=2026.10.7 <2027.0.0-0` | 2026.10.7 (qualified) | yes | yes |
+| `>=2026.10.7 <2027.0.0-0` | 2026.10.34 | yes | yes |
+| `>=2026.10.7 <2027.0.0-0` | 2026.11.12 | yes | yes |
+| `2026.10.7`, as before spec 0.76 | 2026.11.12 | no | no |
+
+In the last row the host skipped the plugin, so the model had no skill list, no hint and no limit.
+`relaymind openclaw guidance` also ran once against 2026.10.34 and once against 2026.11.12 in an empty host home:
+both printed the one "unqualified" line and ended with the plugin loaded and no diagnostics.
+
+Not shown: other releases and platforms, a real model, MCP tools, selector sync and feedback, sessions longer than
+one prompt, and the plugin's own tests against a later release.

@@ -191,6 +191,9 @@ _GENERATOR_ANCHORS = {
     ),
     "docs/SPECIFICATION.md": frozenset(
         {
+            # 0.76 guidance plugin declared host range (RM45, RM46, AC41); subject to the owner's
+            # review.
+            ("f28840bcefb53d1f7a0ee2a7ec5623dd1e95ef5bc65981f123a02119abc4fdd6", 690931),
             # 0.75 editorial reconciliation: shipped vs planned schema/CLI status (#298); subject to
             # the owner's review.
             ("9b5a0ccadca137563550e65d80de7e12fc0724b2eb58c25bd2759ba746883818", 689570),

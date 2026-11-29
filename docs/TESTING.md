@@ -1438,6 +1438,11 @@ pass it.
   change at all on a partial or unreadable probe, an unreadable tools file, an undeclared host release, a wrong plugin
   folder or base URL; a failed step; a hung host call, with the whole process tree ended on Windows (with a double); and
   that the tutorials stay true to the command.
+- `tests/test_openclaw_setup.py` and `integrations/openclaw/test/manifest.test.ts`: the guidance plugin's declared
+  range (spec 0.76; RM45, RM46, AC41). The real plugin folder declares the provider plugin's range with the build
+  pin unchanged; the pinned host's own range check accepts later 2026 releases and refuses earlier and 2027 ones;
+  the helper sets up a later 2026 release and says "unqualified" once, says nothing on 2026.10.7, and changes
+  nothing outside the range; the specification and the three guides state the range and the one qualified release.
 - `tests/test_openclaw_install_check.py`: the install check against a stub
   host with the pinned host's command forms and observed behavior (the key
   in a SQLite state file, the call ID replayed without underscores,

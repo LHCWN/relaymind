@@ -133,6 +133,26 @@ describe("package.json", () => {
     }
   });
 
+  it("gives the guidance plugin the same declared range and the same build pin (spec 0.76)", async () => {
+    const guidance = read("guidance-plugin/package.json");
+    expect(guidance.openclaw.compat.pluginApi).toBe(DECLARED_RANGE);
+    expect(guidance.openclaw.compat.minGatewayVersion).toBe(PINNED_OPENCLAW);
+    expect(guidance.openclaw.build.openclawVersion).toBe(PINNED_OPENCLAW);
+    expect(guidance.openclaw.build.pluginSdkVersion).toBe(PINNED_OPENCLAW);
+    expect(guidance.engines.node).toBe(host.engines.node);
+    const dist = new URL("node_modules/openclaw/dist/", root);
+    const [file] = readdirSync(dist).filter((name) => /^package-compat-.*\.mjs$/.test(name));
+    const compat = await import(new URL(file!, dist).href);
+    const satisfies = compat.n as (version: string, range: string) => boolean;
+    const range = guidance.openclaw.compat.pluginApi as string;
+    for (const ok of [PINNED_OPENCLAW, "2026.10.34", "2026.11.12", "2026.12.31"]) {
+      expect(satisfies(ok, range), ok).toBe(true);
+    }
+    for (const refused of ["2026.10.6", "2026.9.30", "2027.0.0", "2027.0.0-beta.1"]) {
+      expect(satisfies(refused, range), refused).toBe(false);
+    }
+  });
+
   it("has no runtime dependency the host would have to install", () => {
     expect(pkg.dependencies ?? {}).toEqual({});
   });

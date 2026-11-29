@@ -46,7 +46,7 @@
 
    只提供技能时可省略 `--tools-file`。需要[严格限制](#把-openclaw-限制在所选范围内)时加上 `--limit strict`。省略的选项会保留之前运行时的设置；要停止提供工具，请运行 `openclaw config unset plugins.entries.relaymind-guidance.config.toolsFile`。
 
-   `maxSkillsInPrompt` 对该 OpenClaw 的所有智能体生效。插件只声明支持 OpenClaw 2026.10.7，该命令会拒绝其他版本。升级 OpenClaw 后主机可能跳过插件，这时请运行 `openclaw config unset skills.limits.maxSkillsInPrompt` 恢复技能列表。
+   `maxSkillsInPrompt` 对该 OpenClaw 的所有智能体生效。插件向 OpenClaw 声明的范围是 `>=2026.10.7 <2027.0.0-0`，所以它可以在 2026.10.7 以及之后的 2026 年版本上加载；该命令会拒绝更早的版本和 2027 年的版本。RelayMind 只在 2026.10.7 上测试过。在其他版本上，该命令会提示一次“unqualified”（未经验证）并继续执行；一次[功能检查](evidence/2026-11-29-guidance-host-range/README.md)在 2026.10.34 和 2026.11.12 上看到提示和严格限制都起作用。如果主机跳过了插件，模型既看不到列表也看不到提示，这时请运行 `openclaw config unset skills.limits.maxSkillsInPrompt` 恢复技能列表。
 
    技能很多时，还要调高 `skills.limits.maxSkillsLoadedPerSource`（默认 200）和 `maxCandidatesPerRoot`（默认 300）。超过这些上限的技能 OpenClaw 不会加载，因此既不能被选择，也无法通过搜索找到。当会话达到第一个上限时，插件会记录一条警告。
 
