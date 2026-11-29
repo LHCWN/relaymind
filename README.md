@@ -7,6 +7,10 @@ turn and makes the right skill harder to find. RelayMind runs next to [OpenClaw]
 your machine. Before each prompt it picks the few skills and tools that fit and names them to the model. OpenClaw
 keeps ownership of sessions, tool execution, permissions and approvals.
 
+OpenClaw is the host RelayMind is built for, tested with and ships plugins for, and this page follows that path.
+The gateway itself is plain HTTP on loopback, so another agent host or any OpenAI-compatible client can use the
+same selection and the same model gateway: see [Use it without OpenClaw](#use-it-without-openclaw).
+
 ![RelayMind architecture: OpenClaw, the RelayMind gateway, a selector and optional models on one machine](docs/images/architecture.svg)
 
 ## What it does for OpenClaw
@@ -164,6 +168,69 @@ With a model double on Linux, the hint and the strict limit worked on 2026.10.5,
 and 2026.11.12. That is a functional check, not a qualification; the
 [record](docs/evidence/2026-11-29-guidance-host-range/README.md) has the script and the limits.
 
+## Use it without OpenClaw
+
+Nothing in the gateway depends on OpenClaw. Only the two plugins and the `relaymind openclaw ...` commands do. Start
+the gateway as in [Install](#install), step 1, and call it with the printed token as a bearer token:
+
+| You have | Call | You get |
+| --- | --- | --- |
+| Your own agent or host with many skills and tools | `POST /relay/v1/guidance` before each prompt | The few assets that fit this prompt |
+| Any OpenAI-compatible client or SDK | `http://127.0.0.1:8080/v1` as the base URL, model `relaymind` | Chat completions routed to a local or an external model. This needs a real model in the launch file: [gateway quickstart](docs/gateway.md) |
+| A library of skills and MCP tools to search | `POST /relay/v1/recommendations` | Ranked candidates to compare and choose: [recommendation setup](docs/asset-selection.md) |
+
+**Guidance from your own host** takes one request per prompt. Send the prompt and the list of skills and tools
+your agent could use:
+
+```json
+{
+  "schema_version": 1,
+  "task_text": "merge two pdf files and send them by email",
+  "assets": [
+    {"name": "pdf-merge", "kind": "skill", "description": "Merge pdf documents into one file"},
+    {"name": "mail__send_email", "kind": "mcp_tool", "description": "Send an email with attachments"},
+    {"name": "weather-report", "kind": "skill", "description": "Forecast for a city"}
+  ]
+}
+```
+
+The answer names the ones that fit, here two of the three:
+
+```json
+{
+  "schema_version": 1,
+  "decision": "picks",
+  "picks": [
+    {"name": "pdf-merge", "kind": "skill", "summary": "Merge pdf documents into one file"},
+    {"name": "mail__send_email", "kind": "mcp_tool", "summary": "Send an email with attachments"}
+  ],
+  "chosen_by": "word_match",
+  "mechanism": "word_match",
+  "degraded": false,
+  "offered": 3,
+  "shortlist": 2,
+  "stages": [{"stage": "word_match", "outcome": "ok", "ms": 3.7, "usage": null}]
+}
+```
+
+Then your host does what the OpenClaw plugin does:
+
+1. Show the model only the picked assets, or name them in a hint and keep the rest loadable.
+2. Treat the answer as a proposal. The gateway returns only names you sent, and your host still decides what may
+   run.
+3. If the call fails or takes too long, go on with your full list. Never block a turn on it.
+4. When the answer carries a `recommendation_id`, you may report which assets the turn really used to
+   `POST /relay/v1/guidance/feedback`. A selector that learns, such as magpie-picker, uses it.
+
+The selector choice is the same as with OpenClaw: word match by default, or
+[magpie-picker](#better-selection-with-magpie-picker) and other selectors through the `[guidance]` table.
+
+The request and the answer are published schemas:
+[request](src/relaymind/guidance/schemas/guidance_request.v1.json),
+[answer](src/relaymind/guidance/schemas/guidance_result.v1.json). The OpenClaw plugin is one file,
+[`index.js`](integrations/openclaw/guidance-plugin/index.js), and is a worked example of such a host integration.
+OpenClaw is the only host this has been run with: with another host you write and test that small piece yourself.
+
 ## Technology
 
 | Layer | What it is built with |
@@ -204,6 +271,7 @@ The [architecture guide](docs/ARCHITECTURE.md) maps these to the code.
 | --- | --- |
 | Use RelayMind as the OpenClaw model provider | [Provider install guide](integrations/openclaw/README.md#install-guide) |
 | Use the recommendation panel in OpenClaw | [Panel guide](integrations/openclaw/README.md#native-recommendations-and-explicit-actions) · [简体中文](integrations/openclaw/README.zh-CN.md) |
+| Use guidance from another agent host | [Use it without OpenClaw](#use-it-without-openclaw) |
 | Connect any OpenAI-compatible client | [Gateway quickstart](docs/gateway.md) |
 | Add an external model or change a limit | [Configure](#configure) |
 | Plug in your own recommendation algorithm | [Selector v2 guide](docs/ASSET_BENCHMARK.md#the-skilltool-v2-boundary) |
