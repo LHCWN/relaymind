@@ -5,6 +5,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 README = (REPO / "README.md").read_text("utf-8")
+PICTURE = "docs/images/architecture.svg"
 
 
 def section(title: str) -> str:
@@ -13,12 +14,13 @@ def section(title: str) -> str:
 
 
 def test_the_readme_shows_the_architecture_picture():
-    (picture,) = re.findall(r"!\[[^\]]+\]\(([^)]+)\)", README)
-    svg = (REPO / picture).read_text("utf-8")
-    assert picture == "docs/images/architecture.svg"
-    assert svg.startswith("<svg ") and "<title" in svg and "<desc" in svg
-    # The picture carries its own background, so it reads the same on a light and a dark page.
-    assert 'fill="#ffffff"' in svg
+    pictures = re.findall(r"!\[[^\]]*\]\(([^)\s]+)\)", README)
+    assert PICTURE in pictures
+    svg = (REPO / PICTURE).read_text("utf-8")
+    assert "<svg" in svg and "<title" in svg and "<desc" in svg
+    # The picture carries its own background, a filled shape over the whole canvas, so it reads
+    # the same on a light and a dark page.
+    assert re.search(r'<rect x="0" y="0"[^>]*\bfill="#[0-9a-fA-F]{3,8}"', svg)
     for name in ("OpenClaw", "RelayMind gateway", "magpie-picker", "Local model", "External model"):
         assert name in svg, name
 

@@ -70,8 +70,8 @@ relaymind openclaw guidance
 This one command uses OpenClaw's own commands to install the guidance plugin, check that it loaded, and stop
 listing every skill in the prompt. Add `--tools-file ~/.relaymind/tools.json` to offer your MCP tools too.
 
-**3. Give OpenClaw the token.** Set `RELAYMIND_APP_TOKEN` to the printed token in the environment that starts
-OpenClaw, and restart OpenClaw. The gateway makes a new token at every start, so repeat this step after you
+**3. Give OpenClaw the token.** The guidance plugin reads it from `RELAYMIND_APP_TOKEN`: set that variable to the
+printed token in the environment that starts OpenClaw, and restart OpenClaw. The gateway makes a new token at every start, so repeat this step after you
 restart the gateway.
 
 **4. Check it.** Ask something in OpenClaw: the request sent to the model now starts with

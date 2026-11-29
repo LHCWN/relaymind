@@ -106,7 +106,9 @@ Serving on http://127.0.0.1:8080
 Application token: <token>
 ```
 
-Keep the token in `RELAYMIND_TOKEN`; every request needs it.
+Every request needs the token. The examples below read it from a shell variable named `RELAYMIND_TOKEN`; that name
+is only the examples' choice, and a client may keep the token anywhere. The OpenClaw plugins are different: they
+read the token from `RELAYMIND_APP_TOKEN`, as the [README](../README.md#install) sets it.
 
 ## Use
 
