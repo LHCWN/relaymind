@@ -1927,3 +1927,19 @@ with local inference unless allowed. Deterministic tests use a fake router, the 
 (`scripts/guidance_selector_server.py --partial`) and a host double (`tests/test_guidance_feedback.py`,
 `test/guidance-plugin.test.ts`). Not measured yet: how much feedback improves a real selector on real turns; the
 issue's figures come from magpie-picker's own research, not from a RelayMind run.
+
+## Guidance selector catalog revision (spec 0.77; RM49; AC44)
+
+Implemented for guidance (#323). With `guidance.catalog_url`, which needs `sync_url`, a request with more than
+1,000 assets is first sent to the selector as a select by catalog revision: one SHA-256 that names the exact
+records of that request, whatever the order of the host's list. A selector that holds the revision ranks over all
+of them, and the gateway admits each candidate only against the request's own assets, so an asset removed or
+changed after the sync is refused. `not_ready` is followed by the usual select of at most 1,000 records in the same
+turn and by a catalog sync in pages after the answer. Deterministic tests use a fake router and the reference
+selector (`tests/test_guidance_catalog.py`). A measurement with a deterministic selector double over 1,000, 2,000
+and 5,000 assets in four orders shows the fault and the change: without the setting a Chinese request reaches its
+English-described assets only by their place in the list, and with it every needed asset reaches the selector, at
+about 650 bytes a select ([record](evidence/2026-11-29-selector-catalog-revision/README.md)). Not measured: a real
+selector or model, skill files, a real host turn, other platforms, 20,000 assets, several lists at once. Not done:
+the same for recommendations, and a selector that keeps several versions of one asset. The owner still has to
+review the spec 0.77 anchor comment in `asset_evidence.py`.

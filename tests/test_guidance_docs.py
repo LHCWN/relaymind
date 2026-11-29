@@ -58,6 +58,34 @@ def test_the_reserved_mechanisms_the_tutorial_names_are_really_reserved(path):
         assert name in _RESERVED
 
 
+@pytest.mark.parametrize("path", DOCS)
+def test_the_catalog_revision_examples_match_their_schemas(path):
+    """RM49, AC44: the select by revision and the catalog page that a selector author copies."""
+    select = [json.loads(b) for b in blocks(path, "json") if '"catalog_ref"' in b]
+    page = [json.loads(b) for b in blocks(path, "json") if '"catalog_page"' in b]
+    assert len(select) == len(page) == 1
+    for name, value in (
+        ("catalog_select_request.v1.json", select[0]),
+        ("asset_sync_request.v1.json", page[0]),
+    ):
+        schema = load_packaged_schema("relaymind.guidance", name)
+        assert first_schema_error(StrictValidator(schema), value) is None
+    revision = select[0]["catalog_ref"]["revision"]
+    assert select[0]["catalog_revision"] == int(revision[:12], 16)
+    assert page[0]["catalog"]["revision"] == revision
+    assert parse_guidance_settings(
+        dict(
+            enabled=True,
+            primary="http",
+            name="mine",
+            version="1",
+            url="http://127.0.0.1:8940/select",
+            sync_url="http://127.0.0.1:8940/sync",
+            catalog_url="http://127.0.0.1:8940/catalog",
+        )
+    ).catalog_url in path.read_text("utf-8")
+
+
 def test_the_v2_examples_are_valid_apart_from_their_placeholders():
     path = DOCS[0]
     request = next(json.loads(b) for b in blocks(path, "json") if '"task_id"' in b)

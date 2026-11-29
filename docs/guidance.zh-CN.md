@@ -149,7 +149,7 @@ total_ms = 12000
 - 失败、无效的响应、`"outcome":"not_ready"` 或 `"outcome":"unavailable"` 会退回到词匹配并标记 `degraded: true`，除非设置 `fallback = false`。`mechanism` 以 `:partial` 结尾的部分响应不算失败；见[让选择器保持同步](#让选择器保持同步)。
 - 选择器只做提议。网关只接受所提供的准确记录，提议本身不会运行任何东西。
 
-主机资产超过 1,000 项时，你的选择器会收到词匹配最好的 1,000 项；内置步骤最多处理 20,000 项。托管服务前面需要一个小型本地进程，因为 URL 必须在环回地址上。
+主机资产超过 1,000 项时，你的选择器会收到词匹配最好的 1,000 项，除非它能按目录修订在整个目录中搜索（见下文“在超出提供上限的目录中搜索”）；内置步骤最多处理 20,000 项。托管服务前面需要一个小型本地进程，因为 URL 必须在环回地址上。
 
 ## 在第一个提示词之前做准备
 
@@ -217,6 +217,50 @@ openclaw skills info <name> --json        # filePath 是该技能的 SKILL.md，
 - 每个选择请求最多得到一次反馈。网关最多记住 1,024 个选择请求（主机资产超过 1,000 个、每个选择请求各自是一份提供时也一样），每个最多一小时，并且同一时间只发送一个反馈；发现已有 16 个在等待的反馈会被丢弃。每次交换使用 `sync_ms`，不重试，失败不会改变任何响应。
 - `GET /relay/v1/guidance/sync` 增加了 `feedback_enabled`、`feedback_sent`、`feedback_failed` 和 `feedback_skipped`（远程推理、队列已满、无法发送推理询问，或网关已不再记得的选择请求），从网关启动起计数。
 
+### 在超出提供上限的目录中搜索
+
+主机资产超过 1,000 项时，一次选择请求只带词匹配最好的 1,000 条记录，不足的部分按主机列表的顺序补齐。于是，当请求的语言与描述的语言不同时，即使你已经为所需的资产建立了索引，它也可能到不了你这里：有 1,001 条英文描述、中文请求与它们没有任何共同的词时，这个资产排在主机列表最前面就会被提供，排在最后就不会。要在请求的全部资产上排序，请在 `sync_url` 旁边加入 `catalog_url = "http://127.0.0.1:8940/catalog"`（规范 0.77，RM49）；它需要同步。资产不超过 1,000 项时，或者没有这个设置时，一切不变。
+
+网关用一个修订号命名一次请求的准确记录集合：把 `[asset_id, record_hash]` 配对按 `asset_id` 排序，取其规范 JSON 的 SHA-256；其中 `record_hash` 是该准确记录的规范 JSON（键排序、无空格、非 ASCII 字符保持原样）的 SHA-256。你可以校验它，也可以把它当作不透明的名字。同一批资产无论顺序如何都得到同一个修订号；增加、移除或改动任何资产都会得到另一个修订号。对于超过 1,000 项资产的请求，网关先向 `catalog_url` 发送一个 POST：
+
+```json
+{"schema_version":1,"recommendation_id":"7e46678a-d704-4027-b916-2c84de864101",
+ "task_id":"guidance:5c1f0c3e-6a51-4c58-9f0e-0c6d6f3d2a11","task_text":"把这些发票合并成一个文件",
+ "conversation":[],"scope":{"user_id":"guidance","workspace_id":"host"},"permissions":["assets.read"],
+ "requested_kinds":["mcp_tool","skill"],"selection_scope":"discovery","catalog_revision":86590594659268,
+ "host_snapshot_revision":null,"language_tags":["und"],"code_switched":false,
+ "catalog_ref":{"revision":"4ec0f1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e","records":5000},
+ "deadline_ms":10990.5,"candidate_limit":10}
+```
+
+它就是去掉了 `catalog` 的选择请求：字段相同，`schema_version` 为 1，并带有 `catalog_ref`。`catalog_revision` 是修订号前 12 位十六进制数字对应的整数。请用与选择请求相同的 SelectionResultV2 响应，并带上这个请求的 `recommendation_id` 和 `catalog_revision`：
+
+- 你没有这个修订时，响应 `"outcome":"not_ready"`。这不算失败，这一轮也不是 `degraded`：网关会在同一轮里发送通常的、最多 1,000 条记录的选择请求，并在响应之后同步目录。
+- 否则，只在该修订的记录上排序，不涉及任何其他记录。
+
+网关按它手里的这次请求来接受你的响应，而不是按你持有的内容。每个候选都必须是这次请求中的资产，并且 `asset_id`、`kind` 和 `content_hash` 相同。只要有一个候选不符合，整个响应就被拒绝：这一轮为 `degraded`，随后发送通常的选择请求。因此，主机在你同步之后移除的、不再允许使用的或改动过的资产永远不会被接受，权限变化也不需要另外通知你。
+
+目录同步发往 `sync_url`，按 `asset_id` 排序，每页最多 1,000 个条目：
+
+```json
+{"schema_version":1,"operation":"catalog_page","feeder_id":"guidance",
+ "catalog":{"revision":"4ec0f1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e","records":5000,
+            "page":1,"pages":5},
+ "assets":[{"asset_id":"host:mcp_tool:invoice-merge",
+            "content_hash":"9f2c6d1e0b7a48c3a5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2",
+            "record_hash":"1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f809"}]}
+```
+
+请响应 `{"schema_version":1,"operation":"catalog_page","inference":"local","missing":[...],"results":null}`，其中 `missing` 是这一页里你没有其准确记录（按 `record_hash`）的 `{asset_id, content_hash}` 配对。随后网关发送一个只包含这些记录的 `upload`，每项为 `{"record","content","record_hash"}`，`content` 遵守上文的规则；像对待任何上传一样响应。当你拥有一个修订的每一页以及这些页所命名的每一条记录时，你就持有了这个修订。请把各个修订的条目分开保存，并在修订之间共享记录：一个资产改动之后，网关会重新发送各页，只上传一条记录。请保留多个修订，因为每个不同的列表（例如另一个智能体的列表）都是它自己的修订。
+
+- 按修订的选择请求最多 128 KiB，并与这一轮通常的选择请求共用 `total_ms` 中属于你的那部分时间。
+- 一次目录同步最多 20 页、60 次交换，每次交换使用 `sync_ms`，占用唯一的同步位置。交换失败、有记录被拒绝，或者同步过的修订你已不再持有，都会开始逐步加长的等待。
+- 主机列表发生任何变化之后的第一个请求由通常的选择请求回答，因为你还没有新的修订。
+- `GET /relay/v1/guidance/sync` 增加了 `catalog_enabled`、`catalog_selects`、`catalog_not_ready`、`catalog_failed` 和 `catalog_synced`，从网关启动起计数。
+- 启用反馈时，按修订的选择请求提供了全部记录，所以它的 `not_offered` 为 0。
+
+`scripts/guidance_selector_server.py --sync-root DIR` 提供 `/catalog` 作为参考实现。`scripts/guidance_catalog_benchmark.py` 在 1,000、2,000 和 5,000 项资产、多种顺序下，分别在有和没有这个设置时，用一个确定性的选择器替身重放同样的英文和中文请求（[记录](evidence/2026-11-29-selector-catalog-revision/README.md)）。它的数字说明什么能到达选择器以及代价是多少，不说明模型选得好不好。
+
 ### 用真实的 asset-router 检查
 
 `python scripts/asset_router_interop.py --rev <router commit>` 会把该准确提交的 asset-router 克隆到 `~/.cache/relaymind-interop`，运行 `npm ci`，再用确定性的嵌入替身代替模型，针对路由器自己的服务器运行 `tests/test_guidance_router_interop.py`。它覆盖冷启动的路由器经过 `not_ready`、同步到路由器自己的排序，混合上传，被拒绝的文件不带内容重新发送，索引失败后重试，跨不同提供的复用，新的特征配方，重启，以及同一文件的新描述。它检查的是两个程序能否协同工作，而不是真实模型排序的好坏。
@@ -267,7 +311,8 @@ python scripts/guidance_compare.py --baseline word=word.json --arm mine=mine.jso
 这样，测试工具会在运行任何用例之前像网关一样同步选择器，并且只在选择器用完整排序作答后才开始测量。如果超过
 `--sync-wait-s`（默认 600 秒），它会停止，不测量任何内容。这些资产来自 JSON，没有 `SKILL.md`，所以每次上传只有记录
 （`content: null`）。记录中的名称和描述就是整个资产，选择器据此建立索引。报告中的 `sync` 字段记录同步用了多长时间，
-这段时间不计入任何用例的延迟。
+这段时间不计入任何用例的延迟。资产超过 1,000 项时（例如带有很大的 `--background`），请同时加上
+`--catalog-url http://127.0.0.1:8940/catalog`：测试工具会按目录修订同步整个列表，并且只在选择器按修订作答后才开始测量（规范 0.77）。
 
 评价选择器时，首先看**宏平均精确率和宏平均召回率**（规范 0.74）。它们在有答案可找的提示词上计算：单技能提示词和大型工作流。每个选择都计入，没有任何选择的提示词记为 0，所以选择器不能靠不作答显得精确。工具还会在 "By language" 下按提示词语言分别给出这两个指标。
 

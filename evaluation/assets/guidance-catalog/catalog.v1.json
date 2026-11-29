@@ -1,0 +1,205 @@
+{
+  "schema_version": 1,
+  "note": "Requests for scripts/guidance_catalog_benchmark.py (RM49, AC44). Each needed asset has an English description, one English request and one Chinese request with no Latin letter, so the Chinese request shares no word with any description. The glossary gives a deterministic selector double the English keywords of each Chinese phrase; it stands in for no model. Written for this benchmark as development data: it is not acceptance data and says nothing about model quality.",
+  "needed": [
+    {
+      "name": "invoice-reconcile",
+      "kind": "skill",
+      "description": "Reconcile supplier invoices against purchase orders and flag mismatched totals.",
+      "en": "Reconcile the supplier invoices against our purchase orders.",
+      "zh": "把供应商发票和采购订单核对一下"
+    },
+    {
+      "name": "changelog-draft",
+      "kind": "skill",
+      "description": "Draft a release changelog from merged pull requests grouped by category.",
+      "en": "Draft the release changelog from the merged pull requests.",
+      "zh": "根据已合并的拉取请求起草发布日志"
+    },
+    {
+      "name": "contract-clauses",
+      "kind": "skill",
+      "description": "Extract indemnity and termination clauses from a signed contract.",
+      "en": "Extract the indemnity and termination clauses from this contract.",
+      "zh": "从这份合同里提取赔偿和终止条款"
+    },
+    {
+      "name": "subtitle-align",
+      "kind": "skill",
+      "description": "Align subtitle timestamps with the audio track of a video.",
+      "en": "Align the subtitle timestamps with the audio track.",
+      "zh": "把字幕时间轴和音轨对齐"
+    },
+    {
+      "name": "flaky-test-triage",
+      "kind": "skill",
+      "description": "Triage flaky tests by clustering failure traces across pipeline runs.",
+      "en": "Triage the flaky tests by clustering their failure traces.",
+      "zh": "按失败堆栈对不稳定的测试进行归类排查"
+    },
+    {
+      "name": "recipe-scale",
+      "kind": "skill",
+      "description": "Scale a cooking recipe to a new number of servings and convert units.",
+      "en": "Scale this recipe to twelve servings and convert the units.",
+      "zh": "把这个菜谱按十二人份放大并换算单位"
+    },
+    {
+      "name": "grant-budget",
+      "kind": "skill",
+      "description": "Build a grant proposal budget with personnel, equipment and overhead lines.",
+      "en": "Build the grant proposal budget with personnel and equipment lines.",
+      "zh": "编制基金申请的预算，包括人员和设备"
+    },
+    {
+      "name": "dataset-dedupe",
+      "kind": "skill",
+      "description": "Deduplicate rows of a tabular dataset using fuzzy matching on names.",
+      "en": "Deduplicate the dataset rows with fuzzy matching on names.",
+      "zh": "用模糊匹配给数据集的行去重"
+    },
+    {
+      "name": "calendar_freebusy",
+      "kind": "mcp_tool",
+      "description": "Look up free and busy slots in a shared calendar for a list of attendees.",
+      "en": "Look up free and busy calendar slots for these attendees.",
+      "zh": "查一下这些与会者在日历上的忙闲时段"
+    },
+    {
+      "name": "dns_lookup",
+      "kind": "mcp_tool",
+      "description": "Resolve DNS records of a hostname, including MX and TXT entries.",
+      "en": "Resolve the MX and TXT DNS records of this hostname.",
+      "zh": "解析这个主机名的域名记录"
+    },
+    {
+      "name": "currency_convert",
+      "kind": "mcp_tool",
+      "description": "Convert an amount between currencies at the latest exchange rate.",
+      "en": "Convert this amount between currencies at the latest exchange rate.",
+      "zh": "按最新汇率把这笔金额换成另一种货币"
+    },
+    {
+      "name": "parcel_track",
+      "kind": "mcp_tool",
+      "description": "Track a parcel by its courier waybill number and report the delivery status.",
+      "en": "Track this parcel by its courier waybill number.",
+      "zh": "按快递运单号追踪这个包裹"
+    },
+    {
+      "name": "image_ocr",
+      "kind": "mcp_tool",
+      "description": "Recognize printed text in a scanned image and return it with bounding boxes.",
+      "en": "Recognize the printed text in this scanned image.",
+      "zh": "识别这张扫描图片里的印刷文字"
+    },
+    {
+      "name": "weather_forecast",
+      "kind": "mcp_tool",
+      "description": "Fetch the hourly weather forecast for a city, with rainfall probability.",
+      "en": "Fetch the hourly weather forecast with rainfall probability for Hangzhou.",
+      "zh": "获取杭州每小时的天气预报和降雨概率"
+    },
+    {
+      "name": "ticket_search",
+      "kind": "mcp_tool",
+      "description": "Search support tickets by reporter, severity and escalation state.",
+      "en": "Search the support tickets by severity and escalation state.",
+      "zh": "按严重程度和升级状态搜索工单"
+    },
+    {
+      "name": "repo_blame",
+      "kind": "mcp_tool",
+      "description": "Show which commit and author last changed each line of a source file.",
+      "en": "Show which commit and author last changed each line of this source file.",
+      "zh": "显示这个源文件每一行最后是哪个提交和作者改的"
+    }
+  ],
+  "workflows": [
+    {
+      "needs": ["contract-clauses", "currency_convert"],
+      "en": "Extract the termination clauses from this contract. Then convert the penalty amount between currencies at the latest exchange rate.",
+      "zh": "从这份合同里提取终止条款。然后按最新汇率把违约金额换成另一种货币。"
+    },
+    {
+      "needs": ["flaky-test-triage", "repo_blame", "changelog-draft"],
+      "en": "Triage the flaky tests by clustering their failure traces. Show which commit and author last changed each line of the failing source file. Draft the release changelog from the merged pull requests.",
+      "zh": "按失败堆栈对不稳定的测试进行归类排查。显示这个源文件每一行最后是哪个提交和作者改的。根据已合并的拉取请求起草发布日志。"
+    },
+    {
+      "needs": ["parcel_track", "calendar_freebusy"],
+      "en": "Track this parcel by its courier waybill number. Look up free and busy calendar slots for the attendees of the handover.",
+      "zh": "按快递运单号追踪这个包裹。查一下这些与会者在日历上的忙闲时段。"
+    },
+    {
+      "needs": ["image_ocr", "invoice-reconcile"],
+      "en": "Recognize the printed text in this scanned image. Reconcile the supplier invoices against our purchase orders.",
+      "zh": "识别这张扫描图片里的印刷文字。把供应商发票和采购订单核对一下。"
+    }
+  ],
+  "glossary": {
+    "供应商发票": "supplier invoices",
+    "采购订单": "purchase orders",
+    "核对": "reconcile",
+    "拉取请求": "merged pull requests",
+    "发布日志": "release changelog",
+    "起草": "draft",
+    "合同": "contract",
+    "赔偿": "indemnity",
+    "终止条款": "termination clauses",
+    "提取": "extract",
+    "字幕": "subtitle",
+    "时间轴": "timestamps",
+    "音轨": "audio track",
+    "对齐": "align",
+    "不稳定的测试": "flaky tests",
+    "失败堆栈": "failure traces",
+    "归类": "clustering",
+    "排查": "triage",
+    "菜谱": "recipe",
+    "人份": "servings",
+    "放大": "scale",
+    "换算单位": "convert units",
+    "基金申请": "grant proposal",
+    "预算": "budget",
+    "人员": "personnel",
+    "设备": "equipment",
+    "模糊匹配": "fuzzy matching",
+    "数据集": "dataset rows",
+    "去重": "deduplicate",
+    "与会者": "attendees",
+    "日历": "calendar",
+    "忙闲时段": "free busy slots",
+    "主机名": "hostname",
+    "域名记录": "DNS records",
+    "解析": "resolve",
+    "汇率": "exchange rate",
+    "金额": "amount",
+    "货币": "currencies",
+    "快递": "courier",
+    "运单号": "waybill number",
+    "包裹": "parcel",
+    "追踪": "track",
+    "扫描图片": "scanned image",
+    "印刷文字": "printed text",
+    "识别": "recognize",
+    "天气预报": "hourly weather forecast",
+    "降雨概率": "rainfall probability",
+    "工单": "support tickets",
+    "严重程度": "severity",
+    "升级状态": "escalation state",
+    "源文件": "source file line",
+    "提交": "commit",
+    "作者": "author"
+  },
+  "background": {
+    "verbs": ["Archive", "Rotate", "Compress", "Mirror", "Annotate", "Inspect", "Normalize", "Render", "Polish", "Stack", "Weigh", "Label"],
+    "nouns": [
+      "widgets", "ledgers", "pallets", "beacons", "gaskets", "turbines", "orchards", "lanterns", "harbors",
+      "quarries", "looms", "kilns", "anvils", "barges", "canopies", "dunes", "ferries", "glaciers", "hinges",
+      "inkwells", "jetties", "kettles", "lathes", "meadows", "nozzles", "oxbows", "pulleys", "quills",
+      "rafters", "sluices", "trellises", "urns", "valves", "wharves", "yokes", "zithers", "cisterns",
+      "dovecotes", "estuaries", "furnaces"
+    ]
+  }
+}

@@ -4425,3 +4425,53 @@ hooks do not run under `openclaw agent exec`; 2026.8.35 to 2026.9.37 have no `sk
 
 Not shown: other platforms, a real model, MCP tools, selector sync and feedback, sessions longer than
 one prompt, and the plugin's own tests against a later release.
+
+## 2026-11-29 — Selector catalog revision over 1,000 to 5,000 assets (RM49, AC44)
+
+A development measurement with a deterministic selector double, on Linux x86-64 with Python 3.14.4: no model and
+no credential. It shows what reaches a selector from a long host catalog and what a request costs, not how well a
+model selects (spec 0.77, section 7.7). The script, its full output and the limits are in
+[`evidence/2026-11-29-selector-catalog-revision/`](evidence/2026-11-29-selector-catalog-revision/README.md).
+
+`scripts/guidance_catalog_benchmark.py` replayed the same 40 requests, 20 English and 20 Chinese, which need 24
+skills and 26 tools, over the same assets in four orders, without `guidance.catalog_url` (offer) and with it
+(revision). No Chinese request shares a word with any description. The selector is the reference selector with a
+fixed word list for the Chinese requests: it finds every needed asset it is given, so a loss is an asset that did
+not reach it. Macro precision and recall count every pick, and a request with no pick scores 0.
+
+| Assets | Arm | Order | Needed assets reached | Macro P | Macro R | Macro R, Chinese | p50 ms | p90 ms | Request bytes p50 |
+| ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,000 | offer | all four | 50/50 | 1.000 | 1.000 | 1.000 | 1956 to 2102 | 2077 to 2327 | 568,940 to 568,942 |
+| 1,000 | revision | all four | 50/50 | 1.000 | 1.000 | 1.000 | 1997 to 2060 | 2123 to 2255 | 568,941 to 568,943 |
+| 2,000 | offer | needed first | 50/50 | 1.000 | 1.000 | 1.000 | 2144 | 2368 | 568,933 |
+| 2,000 | offer | needed last | 25/50 | 0.500 | 0.500 | 0.000 | 2159 | 2328 | 568,705 |
+| 2,000 | offer | shuffle a | 39/50 | 0.825 | 0.783 | 0.567 | 2093 | 2252 | 570,279 |
+| 2,000 | offer | shuffle b | 41/50 | 0.875 | 0.833 | 0.667 | 2178 | 2427 | 569,977 |
+| 2,000 | revision | all four | 50/50 | 1.000 | 1.000 | 1.000 | 253 to 266 | 290 to 348 | 652 to 653 |
+| 5,000 | offer | needed first | 50/50 | 1.000 | 1.000 | 1.000 | 2407 | 2624 | 568,934 |
+| 5,000 | offer | needed last | 25/50 | 0.500 | 0.500 | 0.000 | 2513 | 2786 | 568,705 |
+| 5,000 | offer | shuffle a | 26/50 | 0.525 | 0.525 | 0.050 | 2513 | 2697 | 568,197 |
+| 5,000 | offer | shuffle b | 34/50 | 0.700 | 0.675 | 0.350 | 2568 | 2695 | 574,851 |
+| 5,000 | revision | all four | 50/50 | 1.000 | 1.000 | 1.000 | 613 to 653 | 697 to 760 | 650 to 652 |
+
+At 1,000 assets both arms send the same select, so the setting changes nothing. Above it, without the setting, the
+English requests still reach their assets and the Chinese ones reach them only by their place in the host's list.
+With the setting every needed asset reaches the selector in every order, and all 160 requests of a cell are answered
+by revision. Latency is one request from its decoded body, with the check of the host's list (about 0.18 s at 2,000
+assets and 0.5 s at 5,000, in both arms).
+
+| Assets | Time until a new catalog is searchable | Sync exchanges | Sync request bytes | Gateway side peak RSS, offer and revision | Selector double peak RSS, offer and revision |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 4.5 s (selector sync of spec 0.72) | 2 | 0.7 MB | 79 and 82 MiB | 71 and 71 MiB |
+| 2,000 | 5.8 s | 4 | 1.8 MB | 86 and 100 MiB | 71 and 72 MiB |
+| 5,000 | 10.6 s | 10 | 4.4 MB | 100 and 140 MiB | 71 and 88 MiB |
+
+That time holds two requests and the sync between them; the first request is answered through the usual select.
+The four orders are one revision, so one sync served them all. After one needed skill was removed from the list at
+2,000 and 5,000 assets: a selector answer from the revision held before, and one that named the removed skill under
+the new revision, were both refused, the turn was degraded and the usual select answered; an honest selector said
+`not_ready`, and the sync of the new revision sent pages only (2 and 5 exchanges, no upload) before the next answer
+by revision. The removed skill was never picked.
+
+Not shown: any model or real selector, skill files, the plugin and a real host, other platforms, 20,000 assets,
+long or Chinese descriptions, several lists at once, repeats and concurrency. One run a cell on a shared machine.
