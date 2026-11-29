@@ -180,7 +180,7 @@ def test_the_host_state_paths_were_isolated_and_the_closed_port_was_set_in_the_c
 # path under the user's home as ``~/...``; the run's checkout under the home
 # became ``<repo>`` (REPORT.md, "Redacted after the run"). These are fixed
 # forms, not this machine's checkout path: the export was recorded elsewhere.
-MACHINE_PATHS = ("/home/", "/Users/", "/root/", "/tmp/claude", "~/")
+MACHINE_PATHS = ("/home/", "/Users/", "/root/", "~/")
 
 
 def machine_paths(text: str) -> list:

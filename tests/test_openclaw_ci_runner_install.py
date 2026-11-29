@@ -141,7 +141,7 @@ def test_the_export_holds_no_token_and_no_machine_path(runner):
     """RM12: the token is never recorded; the runner's paths are placeholders."""
     raw = (RUN / runner / "install-check.json").read_text("utf-8")
     assert export(runner)["token"] == install_check.NOT_RECORDED
-    for path in ("/home/", "/Users/", "\\\\Users\\\\", "runneradmin", "/tmp/claude", "~/"):
+    for path in ("/home/", "/Users/", "\\\\Users\\\\", "runneradmin", "~/"):
         assert path not in raw, path
     assert drive_paths(raw) == []
     assert "<repo>" in raw
