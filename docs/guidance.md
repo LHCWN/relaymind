@@ -67,9 +67,15 @@ goes on without a hint and without a limit, and OpenClaw's own search still work
    [strict limit](#limit-openclaw-to-the-selection). An option you leave out keeps what an earlier run set; to stop
    offering tools, run `openclaw config unset plugins.entries.relaymind-guidance.config.toolsFile`.
 
-   `maxSkillsInPrompt` applies to every agent of that OpenClaw. The plugin declares OpenClaw 2026.10.7 exactly, and the
-   command refuses any other release. After you upgrade OpenClaw, the host may skip the plugin, so give the model its
-   list back with `openclaw config unset skills.limits.maxSkillsInPrompt`.
+   `maxSkillsInPrompt` applies to every agent of that OpenClaw. The plugin declares `>=2026.10.5 <2027.0.0-0` to OpenClaw, so it
+   loads from 2026.10.5 to the end of 2026; the command refuses an earlier release and a 2027 release and changes
+   nothing. An earlier release is refused on purpose. Before 2026.10.5 the host's skill list for a session names no
+   file for a skill, so the plugin could not read any description and would give no hint, with no error; and before
+   2026.10 the host has no `skills_read` and `skills_search` at all. RelayMind is tested on 2026.10.7 only. On
+   another release the command says once that it is unqualified and goes on; a
+   [functional check](evidence/2026-11-29-guidance-host-range/README.md) saw the hint and the strict limit work on
+   2026.10.5, 2026.10.6, 2026.10.34 and 2026.11.12. If a host ever skips the plugin, the model sees no list and no
+   hint, so give it the list back with `openclaw config unset skills.limits.maxSkillsInPrompt`.
 
    With many skills, also raise `skills.limits.maxSkillsLoadedPerSource` (default 200) and
    `maxCandidatesPerRoot` (default 300). OpenClaw does not load a skill past these caps, so it cannot be

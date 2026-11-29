@@ -133,6 +133,29 @@ describe("package.json", () => {
     }
   });
 
+  it("gives the guidance plugin its own range from 2026.10.5 and the same build pin (spec 0.76)", async () => {
+    // Keep equal to GUIDANCE_DECLARED_RANGE in src/relaymind/openclaw_setup.py. 2026.10.5 is the
+    // first release whose session skill snapshot names each skill's file.
+    const GUIDANCE_RANGE = ">=2026.10.5 <2027.0.0-0";
+    const guidance = read("guidance-plugin/package.json");
+    expect(guidance.openclaw.compat.pluginApi).toBe(GUIDANCE_RANGE);
+    expect(guidance.openclaw.compat.minGatewayVersion).toBe("2026.10.5");
+    expect(guidance.openclaw.build.openclawVersion).toBe(PINNED_OPENCLAW);
+    expect(guidance.openclaw.build.pluginSdkVersion).toBe(PINNED_OPENCLAW);
+    expect(guidance.engines.node).toBe(host.engines.node);
+    const dist = new URL("node_modules/openclaw/dist/", root);
+    const [file] = readdirSync(dist).filter((name) => /^package-compat-.*\.mjs$/.test(name));
+    const compat = await import(new URL(file!, dist).href);
+    const satisfies = compat.n as (version: string, range: string) => boolean;
+    const range = guidance.openclaw.compat.pluginApi as string;
+    for (const ok of ["2026.10.5", "2026.10.6", PINNED_OPENCLAW, "2026.10.34", "2026.11.12", "2026.12.31"]) {
+      expect(satisfies(ok, range), ok).toBe(true);
+    }
+    for (const refused of ["2026.10.4", "2026.10.1", "2026.9.37", "2027.0.0", "2027.0.0-beta.1"]) {
+      expect(satisfies(refused, range), refused).toBe(false);
+    }
+  });
+
   it("has no runtime dependency the host would have to install", () => {
     expect(pkg.dependencies ?? {}).toEqual({});
   });

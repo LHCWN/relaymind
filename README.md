@@ -51,14 +51,15 @@ relaymind openclaw guidance --tools-file ~/.relaymind/tools.json
 If the gateway stops for long, the model sees no skill list and no hint. Give it the list back with
 `openclaw config unset skills.limits.maxSkillsInPrompt`.
 
+Which OpenClaw releases this works on: [Supported OpenClaw releases](#supported-openclaw-releases).
+
 [A small local model or a cheap external one](docs/guidance.md#set-it-up) improves mixed-language prompts and similar
 skills. To use your own selection algorithm, see
 [Connect your own algorithm](docs/guidance.md#connect-your-own-algorithm).
 
 ## Use RelayMind as the OpenClaw model provider
 
-The included provider plugin is tested on **OpenClaw 2026.10.7** and loads on later 2026 releases (reported as
-unqualified). Install it with `relaymind openclaw install --release <folder>`, then select
+Install the included provider plugin with `relaymind openclaw install --release <folder>`, then select
 `relaymind/relaymind-client-tools`. The [install guide](integrations/openclaw/README.md#install-guide) has the user and
 developer steps; the [operator guide](integrations/openclaw/README.md#operator-guide-145) owns the Node requirements,
 token setup and configuration.
@@ -67,6 +68,33 @@ The optional recommendation panel supports discovery, explicit choices, feedback
 Selection is distinct from observed instruction use; loaded skill use and MCP execution have separate gates. See the
 [panel guide](integrations/openclaw/README.md#native-recommendations-and-explicit-actions) or
 [简体中文](integrations/openclaw/README.zh-CN.md).
+
+## Supported OpenClaw releases
+
+Check yours with `openclaw --version`. RelayMind is built and tested on **OpenClaw 2026.10.7**. On another release
+in the range, the setup command says once that the release is unqualified and goes on. Outside the range it changes
+nothing in OpenClaw and says why.
+
+| Part | Sets up on | Range declared to OpenClaw |
+| --- | --- | --- |
+| Per-prompt guidance | 2026.10.5 to the end of 2026 | `>=2026.10.5 <2027.0.0-0` |
+| Model provider and recommendation panel | 2026.10.7 to the end of 2026 | `>=2026.10.7 <2027.0.0-0` |
+
+Guidance cannot start before 2026.10.5, because the host lacks what the plugin is built on:
+
+| OpenClaw | What is missing |
+| --- | --- |
+| 2026.10.1 to 2026.10.4 | The session's skill list names no file for a skill (`source.filePath`), so the plugin cannot read any description. It would load and offer nothing, with no error. Plugin hooks also do not run under `openclaw agent exec`. |
+| 2026.8.35 to 2026.9.37 | The host has no `skills_read` and no `skills_search`, which the hint and the strict limit use. |
+| 2026.2.26 to 2026.7.35 | The host turn failed in our check before any model request. |
+
+Setting guidance up there would leave the model with no skill list and no hint, so the command refuses. Upgrade
+OpenClaw instead: on 29 November 2026, `extended-stable` (2026.10.34) and `latest` (2026.11.12) are both in the
+range. A 2027 release is refused until it has been checked.
+
+With a model double on Linux, the hint and the strict limit worked on 2026.10.5, 2026.10.6, 2026.10.7, 2026.10.34
+and 2026.11.12. That is a functional check, not a qualification; the
+[record](docs/evidence/2026-11-29-guidance-host-range/README.md) has the script and the limits.
 
 ## Other ways to use it
 

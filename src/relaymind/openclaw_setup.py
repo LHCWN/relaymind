@@ -30,6 +30,13 @@ PLUGIN_ID = "relaymind"
 QUALIFIED_RELEASE: tuple[int, int, int] = (2026, 10, 7)
 QUALIFIED_RELEASE_TEXT = ".".join(str(part) for part in QUALIFIED_RELEASE)
 DECLARED_RANGE = f">={QUALIFIED_RELEASE_TEXT} <2027.0.0-0"
+# The guidance plugin's own range (spec 0.76, section 7.7): the text in its package.json, which
+# the helper reads. 2026.10.5 is the first release whose session skill snapshot names each
+# skill's file and that runs plugin hooks under `agent exec`; before it the plugin loads and
+# can offer nothing. Only QUALIFIED_RELEASE is qualified.
+GUIDANCE_FIRST_RELEASE: tuple[int, int, int] = (2026, 10, 5)
+GUIDANCE_FIRST_RELEASE_TEXT = ".".join(str(part) for part in GUIDANCE_FIRST_RELEASE)
+GUIDANCE_DECLARED_RANGE = f">={GUIDANCE_FIRST_RELEASE_TEXT} <2027.0.0-0"
 DEFAULT_BASE_URL = "http://127.0.0.1:8080/v1"
 GUIDANCE_PLUGIN_ID = "relaymind-guidance"
 # Present in a source checkout; a package install passes --plugin.

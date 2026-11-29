@@ -4392,3 +4392,36 @@ between runs.
 Cost: about 0.9 million input and 0.07 million output tokens of `glm-5.3-flash` for the new real turns, the
 discarded ones included, about $0.2 at Z.AI's listed prices. Selection used no external model. Latency is not compared: the machine also served other
 local models (load average 15 to 23 on 8 vCPU).
+
+## 2026-11-29 — Guidance plugin on later OpenClaw releases, functional check (RM45, RM46, AC41)
+
+A functional check with a model double, on Linux x86-64 with Node 24.22.1. It is not a qualification: 2026.10.7
+stays the only qualified OpenClaw release (spec 0.76, section 7.7). The script as run, its output and the limits
+are in [`evidence/2026-11-29-guidance-host-range/`](evidence/2026-11-29-guidance-host-range/README.md).
+
+Each cell is one real host turn: the real host of that release, the real guidance plugin, a real gateway with
+word-match guidance, and a model double on loopback that records the request. No external model and no credential
+were used. The prompt was "merge two pdf files", with three workspace skills beside the host's bundled ones and
+`skills.limits.maxSkillsInPrompt` 0.
+
+| Plugin declares | Host release | Hint in the prompt | Strict limit refused a skill that was not selected |
+| --- | --- | --- | --- |
+| `>=2026.10.5 <2027.0.0-0` | 2026.10.5 | yes | yes |
+| `>=2026.10.5 <2027.0.0-0` | 2026.10.6 | yes | yes |
+| `>=2026.10.5 <2027.0.0-0` | 2026.10.7 (qualified) | yes | yes |
+| `>=2026.10.5 <2027.0.0-0` | 2026.10.34 | yes | yes |
+| `>=2026.10.5 <2027.0.0-0` | 2026.11.12 | yes | yes |
+| `2026.10.7`, as before spec 0.76 | 2026.11.12 | no | no |
+
+In the last row the host skipped the plugin, so the model had no skill list, no hint and no limit.
+`relaymind openclaw guidance` also ran once against each of 2026.10.5, 2026.10.6, 2026.10.34 and 2026.11.12 in an
+empty host home: each printed the one "unqualified" line and ended with the plugin loaded and no diagnostics.
+
+The same check on 13 earlier 2026 releases, with a scratch copy of the plugin that declared the whole year, shows
+why the range starts at 2026.10.5: 2026.10.5 and 2026.10.6 work; 2026.10.1 to 2026.10.4 run the turn with no
+hint and no limit, and report no fault, because the session's skill snapshot there holds no file paths and plugin
+hooks do not run under `openclaw agent exec`; 2026.8.35 to 2026.9.37 have no `skills_read` or `skills_search`; and on
+2026.2.26 to 2026.7.35 the host turn fails before any model request.
+
+Not shown: other platforms, a real model, MCP tools, selector sync and feedback, sessions longer than
+one prompt, and the plugin's own tests against a later release.

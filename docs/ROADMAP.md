@@ -1883,6 +1883,19 @@ plugin was loaded with no diagnostics and the configuration held one load path a
 Windows, macOS, a full guided turn after this setup, and any OpenClaw release other than 2026.10.7. The host's list has
 names only, so tools have no description until an operator adds one.
 
+## Guidance plugin declared range (spec 0.76; RM45, RM46; AC41)
+
+Implemented: the guidance plugin declares `>=2026.10.5 <2027.0.0-0` to the host, so `relaymind openclaw guidance` sets it up from
+2026.10.5 to the end of 2026 and says once that a release other than 2026.10.7 is unqualified. The lower bound is the
+first release whose session skill snapshot names each skill's file; the upper bound is the provider plugin's.
+Only 2026.10.7 stays qualified. Deterministic tests use a stub host (`tests/test_openclaw_setup.py`) and the pinned
+host's own range check (`integrations/openclaw/test/manifest.test.ts`). A functional check with a model double on
+Linux saw the hint and the strict limit work on 2026.10.5, 2026.10.6, 2026.10.7, 2026.10.34 and 2026.11.12, saw
+2026.11.12 skip the plugin under the old exact declaration, and saw why 13 earlier releases cannot work
+([record](evidence/2026-11-29-guidance-host-range/README.md)). Not run: Windows, macOS, a real model, MCP tools,
+selector sync and feedback on a later release, and the plugin's own tests against a later release. The owner still
+has to review the spec 0.76 anchor comment in `asset_evidence.py`.
+
 ## Guidance selector sync (spec 0.72; RM47; AC42)
 
 Implemented for guidance (#290): the plugin sends each skill's SHA-256, path and size; a `not_ready` selector

@@ -5,6 +5,12 @@ adds one labeled hint to that turn. When the gateway asks for it, it also report
 selected. It grants nothing. If anything fails it adds no hint and no limit, and the turn goes on.
 See [the tutorial](../../../docs/guidance.md).
 
+OpenClaw releases (spec 0.76): the plugin declares `>=2026.10.5 <2027.0.0-0`, so the host loads it from 2026.10.5 to the end of 2026
+and refuses it on an earlier release and on a 2027 release. It is built and tested on 2026.10.7 only. Loading on
+another release is not qualification, and `relaymind openclaw guidance` says so once. It needs 2026.10.5 because
+that is the first release whose session skill snapshot names each skill's file (`source.filePath`); before it the
+plugin would load and offer nothing.
+
 The quickest setup is `relaymind openclaw guidance`, which runs the host commands for everything below. By hand:
 
 ```json5
