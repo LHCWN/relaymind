@@ -6,7 +6,7 @@ Date: 1 November 2026. Status: non-normative rationale. The specification
 ## Purpose
 
 #251 lets #255, #259, #260 and #261 be completed by the project owner, without
-customers, outside annotators or extra hardware, using the owner's MacBook
+outside participants, outside annotators or extra hardware, using the owner's MacBook
 (Apple M1, 8 GiB, macOS), Windows PC (native x86-64), Ubuntu VPS and the GitHub
 org team for review. RM16, RM38–RM44; AC29–AC37. Metrics, denominators,
 thresholds and budgets are unchanged; only who supplies people, labels,
@@ -14,8 +14,8 @@ machines and reviews changes, and every report says so.
 
 ## Decisions and rationale
 
-- **Operator, not customer.** The owner runs every trial as operator. Wording
-  that named a customer as the trial runner is replaced; historical feedback
+- **The owner is the operator.** The owner runs every trial as operator. Wording
+  that named another party as the trial runner is replaced; historical feedback
   notes stay as written.
 - **Labelling `owner_machine`.** Two raters, the owner and one machine
   annotator, is the common LLM-assisted annotation pattern with human

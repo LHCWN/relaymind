@@ -43,6 +43,9 @@ goes on without a hint and without a limit, and OpenClaw's own search still work
    | `primary = "http"` | Your selector | Your selector chooses |
 
    The gateway needs one `[local_model]` or `[external_model]` table to start, even when guidance never calls it.
+   To start without a model, copy [`relaymind.openclaw.example.toml`](../relaymind.openclaw.example.toml) to
+   `relaymind.toml`: it holds the first row of the table with a placeholder `[external_model]`, and needs no
+   download and no API key.
 
    Keywords run only for a prompt with letters outside the Latin script, so English prompts stay fast. When
    the picker finds nothing, keywords run once more for any prompt, because the prompt may share no word

@@ -21,7 +21,7 @@ issue-specific notes below retain their original scope.
 - [Catalog discovery](#independent-asset-catalog-discovery-192-rm34ac25),
   [selector v2](#recommendation-selector-v2-193-rm35ac26), and
   [recommendation lifecycle](#recommendation-json-lifecycle-194-rm36ac27).
-- [Customer recommendation workflows](#customer-recommendation-workflow-checks-207)
+- [Recommendation workflows](#recommendation-workflow-checks-207)
   and [qualified source refresh](#qualified-public-source-refresh-spec-059-rm34rm38rm43).
 
 ## Automated suites
@@ -2647,7 +2647,7 @@ server and performs no source acquisition. All generated input data remain
 explicitly synthetic test fixtures; there is no checked-in real 300-asset release.
 See the acceptance/custodian checklist in `evaluation/assets/README.md`.
 
-## Customer recommendation workflow checks (#207)
+## Recommendation workflow checks (#207)
 
 RM34–RM44; AC25–AC37. The [English](asset-selection.md) and
 [Chinese](asset-selection.zh-CN.md) entry guides share the same current commands.
@@ -2778,6 +2778,7 @@ No production MCP operation, runtime snapshot or AC35 acceptance is enabled.
 
 Deterministic, with model doubles: `tests/test_guidance.py`, `tests/test_guidance_api.py`,
 `tests/test_guidance_selectors.py`, `tests/test_guidance_docs.py`,
+`tests/test_guidance_starter_config.py` (the starter launch file loads and answers with no model and no key),
 `tests/test_guidance_compare.py`, `tests/test_guidance_embedding_probe.py`,
 `tests/test_guidance_similar_benchmark.py`,
 `tests/test_guidance_turn_benchmark.py`, `tests/test_matrix_benchmark_v3.py`, and in

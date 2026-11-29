@@ -198,7 +198,7 @@ worker owns derived indexing. A v2 selector receives the full eligible offer and
 proposes a shortlist. The gateway owns budgets, admission and the separately
 attributed lexical floor. The recommendation API stores lifecycle/evidence;
 explicit choice does not execute an asset. Qualified host authority remains a
-separate boundary. See [customer setup](asset-selection.md),
+separate boundary. See [operator setup](asset-selection.md),
 [v2 and preparation contracts](ASSET_BENCHMARK.md),
 [source diagnostics](SOURCE_BENCHMARK.md) and [privacy ownership](asset-privacy-security.md).
 

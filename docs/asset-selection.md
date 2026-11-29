@@ -48,7 +48,7 @@ python -m pip install -e .
 
 On Windows activate `.venv\Scripts\Activate.ps1`; the commands below use a POSIX
 shell and an explicit private directory. Choose equivalent local paths there.
-Create `/var/tmp/relaymind-customer/ordinary-skills/greeting/SKILL.md`:
+Create `/var/tmp/relaymind-demo/ordinary-skills/greeting/SKILL.md`:
 
 ```markdown
 ---
@@ -62,21 +62,21 @@ metadata:
 Write a greeting in the requested language.
 ```
 
-Save `/var/tmp/relaymind-customer/relaymind.toml`:
+Save `/var/tmp/relaymind-demo/relaymind.toml`:
 
 ```toml
 [server]
 host = "127.0.0.1"
 port = 8087
 [store]
-path = "/var/tmp/relaymind-customer/relaymind.sqlite3"
+path = "/var/tmp/relaymind-demo/relaymind.sqlite3"
 [external_model]
 base_url = "http://127.0.0.1:1/v1"
 model = "unused-by-retrieval"
 context_limit = 4096
 [recommendations]
 enabled = true
-user_id = "customer"
+user_id = "local-user"
 workspace_id = "local-library"
 primary = "lexical"
 total_ms = 500
@@ -89,7 +89,7 @@ path = "ordinary-skills"
 
 The required model declaration is unused by retrieval; no local model, download
 or external inference is needed for this recommendation-only example. Start from
-the checkout: `relaymind serve --config /var/tmp/relaymind-customer/relaymind.toml`.
+the checkout: `relaymind serve --config /var/tmp/relaymind-demo/relaymind.toml`.
 In another terminal, enter the printed application token without echoing it:
 
 ```bash
@@ -191,7 +191,7 @@ decoys, negative and ambiguous cases. Original and description languages are rec
 missing MCP language combinations are explicit. The no-shared-Latin Chinese
 memory-leak request still missed its original English target. No translation,
 semantic-quality or independent-annotation pass follows from these diagnostics.
-No external customer dataset or human panel is needed to start using the tooling.
+No external dataset or human panel is needed to start using the tooling.
 For available semantic backends, installed-host capabilities and remaining
 qualification gates, use the [current roadmap](ROADMAP.md#m10--multilingual-asset-recommendations-spec-066).
 The [whole-task reference](ASSET_BENCHMARK.md#whole-host-trials-adaptation-episodes-and-platform-exports-spec-060064065-section-1265)

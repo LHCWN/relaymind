@@ -81,5 +81,5 @@ def test_the_example_toml_no_longer_says_http_selectors_stop_startup():
 
 
 @pytest.mark.parametrize("guide", ["docs/asset-selection.md", "docs/asset-selection.zh-CN.md"])
-def test_the_customer_guide_names_the_setting_that_turns_a_selector_on(guide):
+def test_the_operator_guide_names_the_setting_that_turns_a_selector_on(guide):
     assert 'primary = "http"' in (ROOT / guide).read_text("utf-8")

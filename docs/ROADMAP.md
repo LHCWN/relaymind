@@ -8,7 +8,7 @@ recorded in [`EVIDENCE.md`](EVIDENCE.md). Issues on GitHub carry an `M1`
 to `M10` label; the lists below name the issues where the order matters.
 M1 to M6 are the prototype; M7 to M9 are phase 2 (spec 0.31, revised
 for OpenClaw integration in spec 0.47), the
-answer to customer feedback, with shorter waiting time as the objective
+answer to the phase 2 requirements, with shorter waiting time as the objective
 (see
 [`design/2026-10-23-performance-first-routing.md`](design/2026-10-23-performance-first-routing.md)
 for the reasoning).
@@ -551,8 +551,8 @@ Order of work in M7, M8, and M9: each issue's "Depends on" line, which
 is the one place a dependency is written down.
 
 Phase 2 starts with the levers the recorded evidence already supports,
-the selection interface the no-local mode needs, and the mode the
-customers without a local model need. Nothing in M7 needs the placement
+the selection interface the no-local mode needs, and the mode that
+machines without a local model need. Nothing in M7 needs the placement
 policy; everything in M7 records the timing fields that M8 needs. Every
 new option defaults to the behavior before spec 0.31, so the baseline
 stays reproducible by launch keys; the M7 runs decide which defaults
@@ -685,7 +685,7 @@ a day or less on existing exports or the existing benchmark.
   SkillsBench dataset for skills (#143, P0) and the
   ToolRet-Training-20w dataset for tools (#144, P1): every selector is
   scored through the RM28 interface on the same frozen files with
-  precision, recall, and Jaccard, so a customer's own selector and the
+  precision, recall, and Jaccard, so an operator's own selector and the
   default are compared the same way.
 - M7 evaluation (#128): labeled configurations, the new metrics, the
   timing-sample file option, the corpus and latency runs that confirm
@@ -1017,7 +1017,7 @@ listed here so the current order can be traced to its reason.
   The live swap from Z.ai international to Zhipu bigmodel.cn closes
   AC08. Both endpoints belong to one vendor, so a second vendor's API is
   not covered.
-- 2026-10-23, spec 0.31 (#113): phase 2 answers customer feedback
+- 2026-10-23, spec 0.31 (#113): phase 2 answers the revised requirements
   with milestones M7 to M9. The reasons, the options rejected, and what
   three reviews and the owner changed are in
   [`design/2026-10-23-performance-first-routing.md`](design/2026-10-23-performance-first-routing.md);
@@ -1131,7 +1131,7 @@ unverified-input reasons below, and the [current automated experiment dispositio
 when assessing remaining work.
 
 
-#207 customer documentation now has [English](asset-selection.md) and
+#207 operator documentation now has [English](asset-selection.md) and
 [简体中文](asset-selection.zh-CN.md) entry guides, v1/v2 migration and third-party
 index readiness navigation, exact source JSON versus formal JSON/Markdown
 workflows, explicit stdout-only choice receipts, and a focused

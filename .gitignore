@@ -10,6 +10,5 @@ dist/
 *.db.tmp
 *.gguf
 .env
-/.superpowers/
 integrations/openclaw/node_modules/
 /release/

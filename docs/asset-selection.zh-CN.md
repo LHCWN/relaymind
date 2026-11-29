@@ -47,7 +47,7 @@ python -m pip install -e .
 
 Windows 使用 `.venv\Scripts\Activate.ps1` 激活环境。下面使用 POSIX shell 和显式私有
 目录；Windows 请使用对应的本地路径。创建
-`/var/tmp/relaymind-customer/ordinary-skills/greeting/SKILL.md`：
+`/var/tmp/relaymind-demo/ordinary-skills/greeting/SKILL.md`：
 
 ```markdown
 ---
@@ -61,21 +61,21 @@ metadata:
 Write a greeting in the requested language.
 ```
 
-保存 `/var/tmp/relaymind-customer/relaymind.toml`：
+保存 `/var/tmp/relaymind-demo/relaymind.toml`：
 
 ```toml
 [server]
 host = "127.0.0.1"
 port = 8087
 [store]
-path = "/var/tmp/relaymind-customer/relaymind.sqlite3"
+path = "/var/tmp/relaymind-demo/relaymind.sqlite3"
 [external_model]
 base_url = "http://127.0.0.1:1/v1"
 model = "unused-by-retrieval"
 context_limit = 4096
 [recommendations]
 enabled = true
-user_id = "customer"
+user_id = "local-user"
 workspace_id = "local-library"
 primary = "lexical"
 total_ms = 500
@@ -88,7 +88,7 @@ path = "ordinary-skills"
 
 配置解析要求声明一个模型；此示例的检索不访问该端点，也不需要本地模型、下载或外部
 推理。在仓库根目录运行
-`relaymind serve --config /var/tmp/relaymind-customer/relaymind.toml`。
+`relaymind serve --config /var/tmp/relaymind-demo/relaymind.toml`。
 在另一个终端输入启动时显示的应用令牌，输入不会回显：
 
 ```bash
@@ -184,7 +184,7 @@ no_match 是终止的弃权。主算法未就绪、失败或超时时，可在�
 en→en、zh→zh、zh→en、en→zh、混合查询、相近替代项、干扰项、负例和歧义。
 原始正文语言和描述语言分别记录，缺失的 MCP 语言组合明确列出。
 不共享拉丁标识的中文内存泄漏请求仍未命中英文原始目标；这些诊断不证明翻译能力、
-语义质量或独立人工标注达标。开始使用工具不要求客户提供外部数据集或人工评审组。
+语义质量或独立人工标注达标。开始使用工具不需要外部数据集或人工评审组。
 可用的语义后端、已安装宿主能力与剩余资格门槛统一记录在
 [当前路线图](ROADMAP.md#m10--multilingual-asset-recommendations-spec-066)。
 

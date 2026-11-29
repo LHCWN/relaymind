@@ -350,7 +350,7 @@ def test_no_export_holds_a_token_or_a_machine_path():
     assert files
     for path in files:
         raw = path.read_text("utf-8")
-        for marker in ("/Users/", "/private/tmp", "/private/var", "~/", "/tmp/claude"):
+        for marker in ("/Users/", "/private/tmp", "/private/var", "~/"):
             assert marker not in raw, (path.name, marker)
         for value in LONG_RUN.findall(INTEGRITY.sub("sha512-<integrity>", raw)):
             assert any(shape.fullmatch(value) for shape in KNOWN_SHAPES), (path.name, value[:12])

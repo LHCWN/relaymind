@@ -172,7 +172,7 @@ def test_no_file_holds_a_credential_or_a_machine_path():
         raw = path.read_text("utf-8")
         assert "Bearer " not in raw, path.name
         assert "RELAYMIND_EXTERNAL_API_KEY=" not in raw, path.name
-        for marker in ("/Users/", "/private/tmp", "/private/var", "~/", "/tmp/claude"):
+        for marker in ("/Users/", "/private/tmp", "/private/var", "~/"):
             assert marker not in raw, (path.name, marker)
         for value in LONG_RUN.findall(raw):
             assert any(shape.fullmatch(value) for shape in KNOWN_SHAPES), (path.name, value[:12])

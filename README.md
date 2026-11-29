@@ -18,7 +18,15 @@ Turn on only the parts you want. Each one runs through the local `relaymind` gat
 
 ## Set up guidance in OpenClaw
 
-After [installing RelayMind](#install), turn guidance on in the gateway's launch file:
+After [installing RelayMind](#install), copy the starter launch file. It has guidance turned on and starts as it is,
+with no local model, no download and no API key:
+
+```bash
+cp relaymind.openclaw.example.toml relaymind.toml
+```
+
+On Windows PowerShell, use `Copy-Item relaymind.openclaw.example.toml relaymind.toml`. In a launch file of your own,
+the same setting is:
 
 ```toml
 [guidance]
@@ -26,7 +34,8 @@ enabled = true
 ```
 
 Start the gateway in its own terminal and put the application token it prints in `RELAYMIND_APP_TOKEN` for the OpenClaw
-process. The gateway needs one [model table](#configure) to start, but plain word matching never calls it:
+process. The gateway needs one [model table](#configure) to start, but plain word matching never calls it, so the
+starter file's placeholder table is enough:
 
 ```bash
 relaymind serve --config relaymind.toml

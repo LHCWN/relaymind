@@ -1,7 +1,7 @@
 {
   "kind": "relaymind.live_local_trace",
   "note": "Live single-pass traces; observations, not benchmark results (spec 12.3).",
-  "command": "RELAYMIND_TRACE_OUT=/private/tmp/claude-501/-Users-dmitrykudryavtsev-Playground-relaymind/5789af25-2b31-4713-81a8-7593f14f14cf/scratchpad/s2/live/ac01.json pytest -m live tests/test_local_loop_live.py",
+  "command": "RELAYMIND_TRACE_OUT=<scratch>/s2/live/ac01.json pytest -m live tests/test_local_loop_live.py",
   "machine": {
     "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
     "machine": "arm64",
