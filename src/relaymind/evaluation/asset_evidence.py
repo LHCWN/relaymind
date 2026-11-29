@@ -191,6 +191,9 @@ _GENERATOR_ANCHORS = {
     ),
     "docs/SPECIFICATION.md": frozenset(
         {
+            # 0.77 selector catalog revision above the offer limit (RM49, AC44; #323); subject to
+            # the owner's review.
+            ("804a1c7b03dc9d9db1b85b2cafa4a0a7d42858ad9287f6649b7bb771788456cc", 703431),
             # 0.76 guidance plugin declared host range (RM45, RM46, AC41); subject to the owner's
             # review.
             ("076fd8466c27349ecff4b147793c5dd6be35f0150c8380a64116ec51681abdde", 691354),

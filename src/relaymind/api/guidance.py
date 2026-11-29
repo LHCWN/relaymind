@@ -1,7 +1,8 @@
 """POST /relay/v1/guidance: stateless per-prompt guidance (RM45, AC38; spec section 7.7).
 
-Also the selector sync status (RM47) and selector feedback (RM48, spec 0.75). Nothing is written to
-the store. The request body and the prompt are not logged.
+Also the selector sync status (RM47), selector feedback (RM48, spec 0.75) and the select by
+catalog revision above the offer limit (RM49, spec 0.77). Nothing is written to the store. The
+request body and the prompt are not logged.
 """
 
 import asyncio
@@ -40,6 +41,14 @@ _NO_SYNC = dict(
 )
 # The feedback fields without a feedback URL (spec 0.75; RM48).
 _NO_FEEDBACK = dict(feedback_enabled=False, feedback_sent=0, feedback_failed=0, feedback_skipped=0)
+# The catalog fields without a catalog URL (spec 0.77; RM49).
+_NO_CATALOG = dict(
+    catalog_enabled=False,
+    catalog_selects=0,
+    catalog_not_ready=0,
+    catalog_failed=0,
+    catalog_synced=0,
+)
 
 
 async def _body(request: Request, limit: int | None = None) -> bytes:
@@ -62,10 +71,12 @@ def install_guidance_routes(
     selector=None,
     sync=None,
     feedback=None,
+    catalog=None,
     redact=lambda text: text,
 ) -> None:
     """`sync` is a GuidanceSync, or None when `guidance.sync_url` is not set (RM47); `feedback` a
-    GuidanceFeedback, or None when `guidance.feedback_url` is not set (RM48)."""
+    GuidanceFeedback, or None when `guidance.feedback_url` is not set (RM48); `catalog` a
+    SelectorCatalog, or None when `guidance.catalog_url` is not set (RM49)."""
 
     async def guidance(request: Request):
         if not settings.enabled:
@@ -83,6 +94,11 @@ def install_guidance_routes(
             # The sync runs after the answer is sent, so a turn never waits for it (spec 0.72).
             later = BackgroundTask(sync.run, catalog, files)
 
+        def sync_catalog_after(offer):
+            nonlocal later
+            # One sync after the answer: the catalog covers the records of this answer's select.
+            later = BackgroundTask(sync.run_catalog, offer)
+
         answer = await run_guidance(
             parsed,
             settings,
@@ -92,6 +108,8 @@ def install_guidance_routes(
             redact=redact,
             on_sync=None if sync is None else sync_after,
             on_selected=None if feedback is None else feedback.remember,
+            catalog=catalog,
+            on_catalog=None if sync is None or catalog is None else sync_catalog_after,
         )
         return JSONResponse(answer, background=later)
 
@@ -99,7 +117,13 @@ def install_guidance_routes(
         if not settings.enabled:
             raise RecommendationError("recommendation_unavailable")
         found = _NO_SYNC if sync is None else sync.status()
-        return JSONResponse({**found, **(_NO_FEEDBACK if feedback is None else feedback.status())})
+        return JSONResponse(
+            {
+                **found,
+                **(_NO_FEEDBACK if feedback is None else feedback.status()),
+                **(_NO_CATALOG if catalog is None else catalog.status()),
+            }
+        )
 
     async def take_feedback(request: Request):
         if not settings.enabled:

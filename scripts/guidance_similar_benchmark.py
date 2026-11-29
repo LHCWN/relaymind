@@ -18,6 +18,9 @@ A selector that builds an index answers not_ready to assets it has not indexed. 
 --sync-url http://127.0.0.1:8940/sync and the harness syncs it before it measures, as the gateway
 does after each not_ready (spec 0.73 section 7.7; RM47). The assets here are JSON, with no SKILL.md,
 so each upload is the record alone: its name and description are the whole asset.
+Above 1,000 assets each prompt's select carries its own 1,000 records, so no one sync covers the
+cases: add --catalog-url http://127.0.0.1:8940/catalog too, and the selector is synced with the
+whole list by its catalog revision and ranks every case over all of it (spec 0.77; RM49).
 
 Compare the reports with scripts/guidance_compare.py.
 
@@ -43,6 +46,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from relaymind.adapters.chat_completions import check_request_options  # noqa: E402
 from relaymind.assets.catalog import MAX_OFFER_RECORDS  # noqa: E402
 from relaymind.guidance import GuidanceSettings, parse_guidance_request, run_guidance  # noqa: E402
+from relaymind.guidance.catalog import SelectorCatalog  # noqa: E402
 from relaymind.guidance.models import chat_client, local_keyword_client  # noqa: E402
 from relaymind.guidance.pipeline import MAX_DESCRIPTION_BYTES, clip_bytes  # noqa: E402
 from relaymind.guidance.sync import GuidanceSync  # noqa: E402
@@ -187,6 +191,7 @@ def arm_problem(
     api_key_env="RELAYMIND_EXTERNAL_API_KEY",
     model="unset",
     sync_url=None,
+    catalog_url=None,
 ) -> str | None:
     """Why an arm cannot run as named, because a report labeled with it would mislead."""
     stages = ARMS[arm]
@@ -194,6 +199,8 @@ def arm_problem(
         return f"--arm {arm} needs --selector-url"
     if sync_url and stages.get("primary") != "http":
         return "--sync-url needs --arm third_party"
+    if catalog_url and not sync_url:
+        return "--catalog-url needs --sync-url"
     if "external" in (stages.get("keywords"), stages.get("picker")):
         if not model_url:
             return f"--arm {arm} needs --model-base-url"
@@ -239,7 +246,10 @@ def background_from_catalog(catalog_dir: Path, data_path: Path = DATA) -> list[d
 def offer_problem(count: int) -> str | None:
     """Why --sync-url cannot cover every case: above one offer each prompt offers its own subset."""
     if count > MAX_OFFER_RECORDS:
-        return f"--sync-url needs at most {MAX_OFFER_RECORDS} assets, not {count}"
+        return (
+            f"--sync-url needs at most {MAX_OFFER_RECORDS} assets, not {count}; "
+            "add --catalog-url for a selector that ranks by catalog revision"
+        )
     return None
 
 
@@ -252,22 +262,28 @@ async def sync_selector(
     wait_s: float,
     clock=time.monotonic,
     sleep=asyncio.sleep,
+    catalog: SelectorCatalog | None = None,
 ) -> dict:
     """Sync a third-party selector with the offered assets before any case runs (spec 0.73 7.7).
 
     It offers the assets as every case will and syncs after each not_ready, as the gateway does.
     It stops when the selector answers with its full ranking, not an early or partial one, or
-    after wait_s.
+    after wait_s. With `catalog` and more assets than one offer holds, the sync is the catalog
+    sync, and only an answer by catalog revision counts as ready (spec 0.77; RM49).
     The time is setup, never part of a case's latency."""
     request = parse_guidance_request(dict(schema_version=1, task_text=WARM_UP_TASK, assets=assets))
+    by_revision = catalog is not None and len(assets) > MAX_OFFER_RECORDS
     started, selects = clock(), 0
     while True:
-        heard = []
+        heard, offers = [], []
+        admitted = catalog.status()["catalog_selects"] if by_revision else 0
         answer = await run_guidance(
             request,
             settings,
             selector=selector,
-            on_sync=lambda catalog, files, heard=heard: heard.append((catalog, files)),
+            on_sync=lambda records, files, heard=heard: heard.append((records, files)),
+            catalog=catalog,
+            on_catalog=offers.append,
         )
         selects += 1
         # The selector's own answer, ranked or no_match: a no_match has chosen_by none.
@@ -276,9 +292,13 @@ async def sync_selector(
         ]
         # An early or partial answer is not the full ranking yet (spec 0.73 and 0.75).
         ready = answered and not answer["mechanism"].endswith((":early", ":partial"))
+        if by_revision:  # The usual select of the same turn ranks only its own 1,000 records.
+            ready = ready and catalog.status()["catalog_selects"] > admitted
         if ready or clock() - started >= wait_s:
             break
-        if heard:
+        if offers:
+            await sync.run_catalog(offers[-1])
+        elif heard:
             await sync.run(*heard[-1])
         await sleep(WARM_UP_POLL_S)
     return dict(
@@ -286,7 +306,7 @@ async def sync_selector(
         ms=round((clock() - started) * 1000),
         selects=selects,
         # Counts only, as GET /relay/v1/guidance/sync shows them: no asset name or text.
-        status=sync.status(),
+        status=dict(sync.status(), **({} if catalog is None else catalog.status())),
     )
 
 
@@ -327,12 +347,17 @@ async def run(args) -> dict:
         shortlist=args.shortlist or defaults.shortlist,
         **arm,
     )
-    synced = None
+    synced = catalog = None
     if args.sync_url:
-        if problem := offer_problem(len(assets)):
+        if not args.catalog_url and (problem := offer_problem(len(assets))):
             raise SystemExit(problem)
-        sync = GuidanceSync(replace(settings, sync_url=args.sync_url))
-        synced = await sync_selector(assets, settings, selector, sync, wait_s=args.sync_wait_s)
+        syncing = replace(settings, sync_url=args.sync_url)
+        sync = GuidanceSync(syncing)
+        if args.catalog_url:
+            catalog = SelectorCatalog(replace(syncing, catalog_url=args.catalog_url), sync)
+        synced = await sync_selector(
+            assets, settings, selector, sync, wait_s=args.sync_wait_s, catalog=catalog
+        )
         if synced["outcome"] != "ready":
             # Measuring now would report word match under the selector's name.
             raise SystemExit(f"the selector is not ready after sync: {json.dumps(synced)}")
@@ -376,6 +401,7 @@ async def run(args) -> dict:
                 keywords=keywords,
                 picker=picker,
                 selector=selector,
+                catalog=catalog,
             )
             return dict(
                 case=case["case"],
@@ -432,6 +458,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="For --arm third_party: your selector's /sync. Syncs it before any case runs.",
     )
     parser.add_argument(
+        "--catalog-url",
+        help="With --sync-url, above 1,000 assets: your selector's /catalog (spec 0.77).",
+    )
+    parser.add_argument(
         "--sync-wait-s",
         type=float,
         default=600.0,
@@ -460,6 +490,7 @@ def main() -> None:
         args.api_key_env,
         model=args.model,
         sync_url=args.sync_url,
+        catalog_url=args.catalog_url,
     )
     try:
         parse_options(args.request_option)

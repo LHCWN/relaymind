@@ -1,15 +1,16 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://relaymind.local/schemas/asset_sync_request.v1.json",
-  "description": "AssetSyncRequestV1 (spec 0.72 section 7.7; RM47; feedback spec 0.75, RM48). find_missing sends asset pairs; upload sends the exact select records with an optional skill file; feedback names the offered assets one turn used.",
+  "description": "AssetSyncRequestV1 (spec 0.72 section 7.7; RM47; feedback spec 0.75, RM48). find_missing sends asset pairs; upload sends the exact select records with an optional skill file; feedback names the offered assets one turn used; catalog_page (spec 0.77, RM49) sends one page of the entries of a catalog revision, and an upload of a catalog sync names each record by its record_hash.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema_version", "operation", "feeder_id"],
   "properties": {
     "schema_version": {"const": 1},
-    "operation": {"enum": ["find_missing", "upload", "feedback"]},
+    "operation": {"enum": ["find_missing", "upload", "feedback", "catalog_page"]},
     "feeder_id": {"const": "guidance"},
     "assets": {"type": "array", "maxItems": 1000},
+    "catalog": {"$ref": "#/$defs/catalog"},
     "recommendation_id": {"type": "string", "minLength": 1, "maxLength": 128},
     "used": {"type": "array", "maxItems": 1000, "items": {"$ref": "#/$defs/used"}},
     "not_offered": {"type": "integer", "minimum": 0}
@@ -31,8 +32,19 @@
     },
     {
       "if": {"properties": {"operation": {"const": "find_missing"}}},
-      "then": {"properties": {"assets": {"items": {"$ref": "#/$defs/pair"}}}},
-      "else": {"properties": {"assets": {"items": {"$ref": "#/$defs/upload"}}}}
+      "then": {"properties": {"assets": {"items": {"$ref": "#/$defs/pair"}}}}
+    },
+    {
+      "if": {"properties": {"operation": {"const": "upload"}}},
+      "then": {"properties": {"assets": {"items": {"$ref": "#/$defs/upload"}}}}
+    },
+    {
+      "if": {"properties": {"operation": {"const": "catalog_page"}}},
+      "then": {
+        "required": ["catalog"],
+        "properties": {"assets": {"minItems": 1, "items": {"$ref": "#/$defs/entry"}}}
+      },
+      "else": {"not": {"required": ["catalog"]}}
     }
   ],
   "$defs": {
@@ -59,11 +71,33 @@
         "content_hash": {"type": "string", "pattern": "^[0-9a-f]{64}(?![\\s\\S])"}
       }
     },
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["asset_id", "content_hash", "record_hash"],
+      "properties": {
+        "asset_id": {"type": "string", "minLength": 1},
+        "content_hash": {"type": "string", "pattern": "^[0-9a-f]{64}(?![\\s\\S])"},
+        "record_hash": {"type": "string", "pattern": "^[0-9a-f]{64}(?![\\s\\S])"}
+      }
+    },
+    "catalog": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revision", "records", "page", "pages"],
+      "properties": {
+        "revision": {"type": "string", "pattern": "^[0-9a-f]{64}(?![\\s\\S])"},
+        "records": {"type": "integer", "minimum": 1, "maximum": 20000},
+        "page": {"type": "integer", "minimum": 1, "maximum": 20},
+        "pages": {"type": "integer", "minimum": 1, "maximum": 20}
+      }
+    },
     "upload": {
       "type": "object",
       "additionalProperties": false,
       "required": ["record", "content"],
       "properties": {
+        "record_hash": {"type": "string", "pattern": "^[0-9a-f]{64}(?![\\s\\S])"},
         "record": {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "additionalProperties": false, "required": ["schema_version", "asset_id", "kind", "source_id", "source_locator", "source_version", "captured_at", "content_hash", "description", "language_tags", "dependencies", "availability", "stale", "identity"], "properties": {"schema_version": {"const": 1}, "asset_id": {"type": "string", "minLength": 1}, "kind": {"enum": ["skill", "mcp_tool"]}, "source_id": {"type": "string", "minLength": 1}, "source_locator": {"type": "string", "minLength": 1}, "source_version": {"type": ["string", "null"], "minLength": 1}, "captured_at": {"type": "string", "minLength": 1}, "content_hash": {"type": "string", "pattern": "^[a-f0-9]{64}(?![\\s\\S])"}, "description": {"type": "string", "minLength": 1}, "language_tags": {"type": "array", "maxItems": 32, "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Za-z0-9-]{1,64}(?![\\s\\S])"}}, "dependencies": {"type": "array", "maxItems": 64, "uniqueItems": true, "items": {"type": "string", "minLength": 1}}, "availability": {"enum": ["available", "needs_setup", "unavailable", "unknown"]}, "stale": {"type": "boolean"}, "identity": {"type": "object"}}, "allOf": [{"if": {"properties": {"kind": {"const": "skill"}}}, "then": {"properties": {"identity": {"type": "object", "additionalProperties": false, "required": ["package_id", "package_version"], "properties": {"package_id": {"type": "string", "minLength": 1}, "package_version": {"type": ["string", "null"], "minLength": 1}}}}}, "else": {"properties": {"identity": {"type": "object", "additionalProperties": false, "required": ["server_id", "tool_name", "exposed_name", "input_schema", "schema_hash"], "properties": {"server_id": {"type": "string", "minLength": 1}, "tool_name": {"type": "string", "minLength": 1}, "exposed_name": {"type": "string", "minLength": 1}, "input_schema": {"type": "object"}, "schema_hash": {"type": "string", "pattern": "^[a-f0-9]{64}(?![\\s\\S])"}}}}}}]},
         "content": {
           "oneOf": [

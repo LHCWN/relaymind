@@ -2787,7 +2787,8 @@ Deterministic, with model doubles: `tests/test_guidance.py`, `tests/test_guidanc
 `tests/test_guidance_starter_config.py` (the starter launch file loads and answers with no model and no key),
 `tests/test_readme.py` (the README's picture, install steps in order, selector section and moved gateway reference),
 `tests/test_guidance_compare.py`, `tests/test_guidance_embedding_probe.py`,
-`tests/test_guidance_similar_benchmark.py`,
+`tests/test_guidance_similar_benchmark.py`, `tests/test_guidance_catalog.py`,
+`tests/test_guidance_catalog_benchmark.py`,
 `tests/test_guidance_turn_benchmark.py`, `tests/test_matrix_benchmark_v3.py`, and in
 `integrations/openclaw`, `test/guidance-plugin.test.ts`.
 
@@ -2811,6 +2812,21 @@ against a fake router: the pairs sent, the inference rule, the memory and queue 
 launched gateway against the reference selector's `/feedback`. In `integrations/openclaw`,
 `test/guidance-plugin.test.ts` checks what the plugin reports after a run, and that it reports nothing after a
 failed run or without a `recommendation_id`.
+
+Catalog revision (spec 0.77; RM49, AC44): `tests/test_guidance_catalog.py` drives the guidance endpoint against
+a fake router that answers select, sync and catalog. It checks the unchanged exchanges without
+`guidance.catalog_url` and at 1,000 assets; the needed asset first and last in a list of 1,001 with a Chinese
+request that shares no word with it; the revision's form and that it ignores the order; `not_ready` followed by
+the usual select and the catalog sync in pages; a stale revision, an asset removed from the request, a changed
+content hash and other answers the gateway refuses; the limits; the wait after a failed or rejected sync;
+feedback for a select by revision; and the launched gateway against the reference selector's `/catalog` on a
+real loopback. Tests of the protocol alone run with a limit of 20 records in place of 1,000, and the tests of
+the real limit and of the order keep 1,000. `tests/test_guidance_catalog_benchmark.py` checks the benchmark's
+data, its catalogs and its metrics, and runs both arms against the reference selector with the small limit. It
+also checks the recorded run: the tables of its record and of `docs/EVIDENCE.md` are rendered from the recorded
+`results.json`, and precision, recall and the latency percentiles follow from its request rows.
+`scripts/guidance_catalog_benchmark.py` is the measurement itself: run it by hand, it is not part of the
+default test run, and its selector is a deterministic double, never a model.
 
 Interop with asset-router (RM47, AC42). This checks that the guidance gateway and the real asset-router work
 together. Inference is a deterministic double, so a pass says nothing about ranking quality.

@@ -1,0 +1,156 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://relaymind.local/schemas/catalog_select_request.v1.json",
+  "description": "CatalogSelectRequestV1 (spec 0.77 section 7.7; RM49). One select over every record of a catalog revision the selector already holds: the fields of SelectionRequestV2 without its catalog, and the revision that names the exact records of this request. The answer is a SelectionResultV2.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "recommendation_id",
+    "task_id",
+    "task_text",
+    "conversation",
+    "scope",
+    "permissions",
+    "requested_kinds",
+    "selection_scope",
+    "catalog_revision",
+    "host_snapshot_revision",
+    "language_tags",
+    "code_switched",
+    "catalog_ref",
+    "deadline_ms",
+    "candidate_limit"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "recommendation_id": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\s\\S])"
+    },
+    "task_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "task_text": {
+      "type": "string",
+      "minLength": 1
+    },
+    "conversation": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "role",
+          "text"
+        ],
+        "properties": {
+          "role": {
+            "enum": [
+              "system",
+              "developer",
+              "user",
+              "assistant"
+            ]
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "maxItems": 32
+    },
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "user_id",
+        "workspace_id"
+      ],
+      "properties": {
+        "user_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "workspace_id": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "permissions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    },
+    "requested_kinds": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "skill",
+          "mcp_tool"
+        ]
+      },
+      "minItems": 1,
+      "maxItems": 2,
+      "uniqueItems": true
+    },
+    "selection_scope": {
+      "enum": [
+        "discovery",
+        "runtime"
+      ]
+    },
+    "catalog_revision": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "host_snapshot_revision": {
+      "type": "null"
+    },
+    "language_tags": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9-]{1,64}(?![\\s\\S])"
+      },
+      "maxItems": 32,
+      "uniqueItems": true
+    },
+    "code_switched": {
+      "type": "boolean"
+    },
+    "catalog_ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "revision",
+        "records"
+      ],
+      "properties": {
+        "revision": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}(?![\\s\\S])"
+        },
+        "records": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20000
+        }
+      }
+    },
+    "deadline_ms": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "candidate_limit": {
+      "const": 10
+    }
+  }
+}

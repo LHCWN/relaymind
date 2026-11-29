@@ -200,8 +200,9 @@ The rules:
   [Keep your selector in sync](#keep-your-selector-in-sync).
 - A selector proposes. The gateway admits only exact offered records, and nothing runs because of a pick.
 
-Above 1,000 host assets your selector gets the best 1,000 by word match; the built-in stages take up to
-20,000. A hosted service needs a small local process in front of it, because the URL must be on loopback.
+Above 1,000 host assets your selector gets the best 1,000 by word match, unless it can
+[search the whole catalog by its revision](#search-a-catalog-above-the-offer-limit); the built-in stages
+take up to 20,000. A hosted service needs a small local process in front of it, because the URL must be on loopback.
 
 ## Prepare before the first prompt
 
@@ -347,6 +348,81 @@ Answer `{"schema_version":1,"operation":"feedback","inference":"local","missing"
   (remote inference, a full queue, an inference question that could not be sent, or a select the gateway no
   longer remembers), counted since the gateway started.
 
+### Search a catalog above the offer limit
+
+Above 1,000 host assets a select carries only the best 1,000 records by word match, filled up in the order of the
+host's list. A request in another language than the descriptions can then miss the one asset it needs although you
+have it indexed: with 1,001 English descriptions and a Chinese request that shares no word with them, the asset is
+offered when it stands first in the host's list and is not when it stands last. To rank over every asset of the
+request, add `catalog_url = "http://127.0.0.1:8940/catalog"` next to `sync_url` (spec 0.77, RM49); it needs sync.
+Nothing changes at or below 1,000 assets, or without this setting.
+
+The gateway names the exact records of one request by one revision: the SHA-256 of the canonical JSON of the
+`[asset_id, record_hash]` pairs sorted by `asset_id`, where `record_hash` is the SHA-256 of the canonical JSON of
+the exact record (sorted keys, no spaces, non-ASCII characters kept as they are). You may check it or treat it as
+an opaque name. The same assets in any order give the same revision, and an added, removed or changed asset gives
+another. For a request with more than 1,000 assets the gateway first sends one POST to `catalog_url`:
+
+```json
+{"schema_version":1,"recommendation_id":"7e46678a-d704-4027-b916-2c84de864101",
+ "task_id":"guidance:5c1f0c3e-6a51-4c58-9f0e-0c6d6f3d2a11","task_text":"把这些发票合并成一个文件",
+ "conversation":[],"scope":{"user_id":"guidance","workspace_id":"host"},"permissions":["assets.read"],
+ "requested_kinds":["mcp_tool","skill"],"selection_scope":"discovery","catalog_revision":86590594659268,
+ "host_snapshot_revision":null,"language_tags":["und"],"code_switched":false,
+ "catalog_ref":{"revision":"4ec0f1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e","records":5000},
+ "deadline_ms":10990.5,"candidate_limit":10}
+```
+
+It is a select without its `catalog`: the same fields, `schema_version` 1, and `catalog_ref`. `catalog_revision`
+is the first 12 digits of the revision as an integer. Answer with the same SelectionResultV2 as for a select,
+with this request's `recommendation_id` and `catalog_revision`:
+
+- `"outcome":"not_ready"` when you do not hold that revision. This is not a failure and the turn is not
+  `degraded`: the gateway sends the usual select with at most 1,000 records in the same turn, and after it answers
+  it syncs the catalog.
+- Otherwise rank over exactly the records of that revision, and no other.
+
+The gateway admits your answer against the request it has, not against what you hold. Every candidate must be an
+asset of this request with the same `asset_id`, `kind` and `content_hash`. One candidate that fails refuses the
+whole answer: the turn is `degraded` and the usual select follows. So an asset the host removed, no longer makes
+eligible or changed after your sync is never admitted, and you need no message about a permission change.
+
+The catalog sync goes to `sync_url`, in pages of at most 1,000 entries sorted by `asset_id`:
+
+```json
+{"schema_version":1,"operation":"catalog_page","feeder_id":"guidance",
+ "catalog":{"revision":"4ec0f1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e","records":5000,
+            "page":1,"pages":5},
+ "assets":[{"asset_id":"host:mcp_tool:invoice-merge",
+            "content_hash":"9f2c6d1e0b7a48c3a5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2",
+            "record_hash":"1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f809"}]}
+```
+
+Answer `{"schema_version":1,"operation":"catalog_page","inference":"local","missing":[...],"results":null}` with
+the `{asset_id, content_hash}` pairs of that page whose exact record, by `record_hash`, you do not hold. The
+gateway then sends one `upload` with only those records, each `{"record","content","record_hash"}`, with
+`content` under the rules above; answer it like any upload. You hold a revision once you have every page of it and
+every record its pages name. Keep the entries of each revision apart and share the records between revisions: after
+one asset changes, the gateway sends the pages again and uploads one record. Keep several revisions, because each
+different list, such as another agent's, is its own revision.
+
+- A select by revision is at most 128 KiB and shares your part of `total_ms` with the usual select of that turn.
+- A catalog sync is at most 20 pages and 60 exchanges of `sync_ms` each, in the one sync slot. A failed exchange,
+  a rejected record, or a revision you were synced before and no longer hold starts the growing wait.
+- The first request after any change of the host's list is answered through the usual select, because you do not
+  hold the new revision yet.
+- With this setting you receive the record of every asset of the list, redacted as for a select, and not only of
+  the 1,000 that one select carries. A skill file still reaches you only as a path, under the rules above.
+- `GET /relay/v1/guidance/sync` adds `catalog_enabled`, `catalog_selects`, `catalog_not_ready`, `catalog_failed`
+  and `catalog_synced`, counted since the gateway started.
+- With feedback, a select by revision offered every record, so `not_offered` is 0 for it.
+
+`scripts/guidance_selector_server.py --sync-root DIR` serves `/catalog` as the reference.
+`scripts/guidance_catalog_benchmark.py` replays the same English and Chinese requests over 1,000, 2,000 and 5,000
+assets in several orders, with and without this setting, against a deterministic selector double
+([record](evidence/2026-11-29-selector-catalog-revision/README.md)). Its numbers show what reaches a selector and
+what it costs, not how well a model selects.
+
 ### Check against the real asset-router
 
 `python scripts/asset_router_interop.py --rev <router commit>` clones asset-router at that exact commit into
@@ -416,7 +492,9 @@ does, and measures only when the selector answers with its full ranking. If that
 `--sync-wait-s` (600 s by default), it stops and measures nothing. These assets are JSON with no `SKILL.md`, so each
 upload carries only the record (`content: null`). The record's name and description are the whole asset, so the
 selector indexes it from that. The report's `sync` field shows how long the sync took. That time is not counted in
-any case's latency.
+any case's latency. Above 1,000 assets, as with a large `--background`, add `--catalog-url
+http://127.0.0.1:8940/catalog` as well: the harness then syncs the whole list by its catalog revision and measures
+only once the selector answers by revision (spec 0.77).
 
 Judge a selector by **macro precision and macro recall** first (spec 0.74). They are measured over the prompts
 that have an answer to find: one-skill prompts and big workflows. Every pick counts, and a prompt with no pick

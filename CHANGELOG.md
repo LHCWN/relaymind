@@ -47,6 +47,44 @@ pre-release development.
   (`docs/evidence/2026-11-29-guidance-host-range/`); it is not a qualification. The README has a new "Supported
   OpenClaw releases" section. No hook, request, limit or failure rule changes. `docs/SPECIFICATION.md` 0.76 is a new
   reviewed anchor in `src/relaymind/evaluation/asset_evidence.py`, subject to the owner's review.
+- Specification 0.77 (new RM49, AC44; section 7.7; #323): a third-party guidance selector can rank over every
+  asset of a request above the 1,000-record offer limit. Before, such a select carried the best 1,000 records by
+  word match, filled up in the order of the host's list, so a request that shares no word with the needed asset,
+  such as a Chinese request over English descriptions, reached that asset or not depending on where it stood in
+  the list. The offer limit itself does not change.
+  - **Catalog revision.** With the new `guidance.catalog_url`, which needs `sync_url`, the gateway names the exact
+    records of a request by one revision: a SHA-256 over the `[asset_id, record_hash]` pairs sorted by asset ID, so
+    the order of the host's list does not matter and any added, removed or changed asset gives another revision.
+    For a request with more than 1,000 assets it first sends `CatalogSelectRequestV1`, a select without its
+    catalog, at most 128 KiB, to that URL, and the selector answers a SelectionResultV2 over the records of that
+    revision, or `not_ready` when it does not hold it.
+  - **Admission.** The gateway admits the answer by the checks of a select against the current request only: an
+    answer that names another revision, or any candidate that is not an asset of this request with the same kind
+    and content hash, refuses the whole answer. An asset the host removed or changed after the selector synced is
+    never admitted.
+  - **Fallback.** `not_ready` is followed in the same turn by the usual select of at most 1,000 records and is not
+    degraded. A refused or failed answer is degraded and is followed by the usual select too.
+  - **Catalog sync.** After a `not_ready` or partial answer by revision the gateway sends the revision's entries to
+    `sync_url` in pages of at most 1,000 (`operation:catalog_page`) and uploads only the records the selector is
+    missing, each with its `record_hash`, in the one sync slot. A failed sync, a rejected record, or a revision the
+    selector did not keep starts the growing wait. Records are shared between revisions, so one changed asset is
+    one uploaded record.
+  - **Limits.** A select by revision of at most 128 KiB; pages of at most 1,000 entries and at most 60 exchanges a
+    sync; the hashes of at most 60,000 assets and no asset text; 64 remembered revisions; at most 1,024,000 offered
+    pairs kept for selector feedback, with the oldest offer dropped first, and at most 1,000 pairs in the
+    `find_missing` that only asks for the inference.
+  - `GET /relay/v1/guidance/sync` adds `catalog_enabled`, `catalog_selects`, `catalog_not_ready`, `catalog_failed`
+    and `catalog_synced`.
+  - Unchanged: SelectionRequestV2 and SelectionResultV2, every exchange at or below 1,000 assets, and every select,
+    sync and feedback exchange of a selector without `guidance.catalog_url`.
+  - `scripts/guidance_selector_server.py --sync-root DIR` serves `/catalog` as the reference, and
+    `--keywords glossary --glossary FILE` is a keyword stage with no model. `scripts/guidance_catalog_benchmark.py`
+    replays the same English and Chinese requests over 1,000, 2,000 and 5,000 assets in four orders, and over
+    20,000 in two, against that deterministic double (`docs/evidence/2026-11-29-selector-catalog-revision/`); its
+    numbers are development diagnostics of what reaches a selector, not of model quality. Tests check the record's
+    tables against its recorded output.
+  - `docs/SPECIFICATION.md` 0.77 is a new reviewed anchor in `src/relaymind/evaluation/asset_evidence.py`, subject
+    to the owner's review.
 - Specification 0.74 (RM45; RM47; section 7.7): macro precision and macro recall are the main metrics for
   comparing selectors. They cover one-skill prompts and big workflows. Every pick counts, and a prompt with no pick
   scores 0 for precision. For a one-skill prompt, recall is 1 when any acceptable asset was picked; for a workflow,
