@@ -53,15 +53,34 @@ The same two scenarios ran on 13 earlier 2026 releases, with a scratch copy of t
 | Host release | What happened |
 | --- | --- |
 | 2026.10.6, 2026.10.5 | Hint in the prompt, and the strict limit refused the call: the plugin works. |
-| 2026.10.4, 2026.10.3, 2026.10.2, 2026.10.1 | The host has `skills_read` and `skills_search`, and the turn ran, but there was no hint and no refusal. Nothing reported a fault. |
+| 2026.10.4, 2026.10.3, 2026.10.2, 2026.10.1 | The host has `skills_read` and `skills_search`, and the turn ran, but there was no hint and no refusal. Nothing reported a fault. The cause is below. |
 | 2026.9.37, 2026.9.1, 2026.8.35 | The host offered the model only `read`: it has no `skills_read` or `skills_search`, which the hint and the limit are built on. No hint. |
 | 2026.7.35, 2026.6.35, 2026.4.29, 2026.2.26 | The host turn failed (exit 1) before any model request. |
 
 So a lower bound before 2026.10.5 would let the host load a plugin that does nothing, on a host whose skill list
 the setup has emptied: the model would get no list and no hint, with no error. Refusing such a release before any
 change is the safe behavior. 2026.10.5 and 2026.10.6 work in this check; the declared range still starts at
-2026.10.7, the one release the plugin is built and tested on and the provider plugin's lower bound. Why 2026.10.1
-to 2026.10.4 give no hint was not investigated.
+2026.10.7, the one release the plugin is built and tested on and the provider plugin's lower bound.
+
+### What is missing before 2026.10.5
+
+Traced on 2026.10.4 and 2026.10.5 with a copy of the plugin that wrote each step of its prompt hook to a file:
+
+- **The session's skill snapshot has no file paths.** On 2026.10.4 each entry of `skillsSnapshot.skills` holds only
+  `name` and `skillKey`. From 2026.10.5 it also holds `source.filePath`. The plugin reads each skill's description,
+  and the hash it sends for selector sync, from that file, so on 2026.10.4 it finds 25 skills and can offer none of
+  them. With nothing to offer it asks the gateway nothing, adds no hint and sets no limit.
+- **Hooks did not run under `openclaw agent exec`.** On 2026.10.4 the headless command called no plugin hook at
+  all. The host's own changelog for 2026.10.5 lists "run plugin `before_tool_call` hooks under
+  `openclaw agent exec`" among its fixes.
+
+An ordinary turn (`openclaw agent --local -m ...`, not `exec`) gave the same picture: on 2026.10.5 the hint and the
+strict refusal were there; on 2026.10.4 the hooks ran, the plugin offered nothing, and there was no hint and no
+refusal. 2026.10.1 to 2026.10.3 were run under `agent exec` only.
+
+Supporting 2026.10.1 to 2026.10.4 would mean finding each skill's file another way than the host's snapshot, which
+is new plugin code and not a wider declaration. On 2026.8.35 to 2026.9.37 the host has no `skills_read` or
+`skills_search`, so the hint and the limit would need a different design.
 
 ## What this does not show
 

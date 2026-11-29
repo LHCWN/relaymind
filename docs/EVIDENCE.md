@@ -4417,7 +4417,8 @@ both printed the one "unqualified" line and ended with the plugin loaded and no 
 
 The same check on 13 earlier 2026 releases, with a scratch copy of the plugin that declared the whole year, shows
 why the range does not start earlier: 2026.10.5 and 2026.10.6 work; 2026.10.1 to 2026.10.4 run the turn with no
-hint and no limit, and report no fault; 2026.8.35 to 2026.9.37 have no `skills_read` or `skills_search`; and on
+hint and no limit, and report no fault, because the session's skill snapshot there holds no file paths and plugin
+hooks do not run under `openclaw agent exec`; 2026.8.35 to 2026.9.37 have no `skills_read` or `skills_search`; and on
 2026.2.26 to 2026.7.35 the host turn fails before any model request.
 
 Not shown: other platforms, a real model, MCP tools, selector sync and feedback, sessions longer than

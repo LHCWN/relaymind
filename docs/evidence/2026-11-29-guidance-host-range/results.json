@@ -298,6 +298,55 @@
         "tools_offered": [],
         "strict_refused": false
       }
-    ]
+    ],
+    "cause_before_2026_10_5": {
+      "traced_on": [
+        "2026.10.4",
+        "2026.10.5"
+      ],
+      "snapshot_entry_keys": {
+        "2026.10.4": [
+          "name",
+          "skillKey"
+        ],
+        "2026.10.5": [
+          "name",
+          "source",
+          "skillKey"
+        ]
+      },
+      "source_keys": {
+        "2026.10.4": [],
+        "2026.10.5": [
+          "filePath"
+        ]
+      },
+      "snapshot_skills": {
+        "2026.10.4": 25,
+        "2026.10.5": 25
+      },
+      "assets_the_plugin_could_offer": {
+        "2026.10.4": 0,
+        "2026.10.5": 25
+      },
+      "hooks_called_under_agent_exec": {
+        "2026.10.4": false,
+        "2026.10.5": true
+      },
+      "ordinary_turn": {
+        "command": "openclaw agent --local -m <prompt>",
+        "2026.10.4": {
+          "prompt_hook_called": true,
+          "tool_hook_called": true,
+          "hint_seen": false,
+          "strict_refused": false
+        },
+        "2026.10.5": {
+          "prompt_hook_called": true,
+          "hint_seen": true,
+          "strict_refused": true
+        }
+      }
+    }
   }
 }
