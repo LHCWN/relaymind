@@ -762,6 +762,22 @@ def test_a_catalog_sync_with_a_rejected_record_counts_as_a_failure_for_the_wait(
     assert len(router.syncs) == before
 
 
+def test_a_record_that_is_not_valid_is_never_uploaded_and_ends_the_sync(small):
+    """AC44: each record is checked as an AssetRecordV1 before upload, as a select's records are.
+    A name with a control character gives a record that fails the check."""
+    odd = dict(name="odd\x07name", kind="skill", description="An odd name")
+    router = CatalogRouter()
+    http = client(router)
+    answer = ask(http, [NEEDED, *fill(), odd])
+    # The usual select of this turn did not hold the odd record, so the turn is answered.
+    assert names(answer) == ["invoice-merge"] and answer["degraded"] is False
+    assert all("odd" not in item["record"]["asset_id"] for item in uploaded(router))
+    assert router.operations() == ["catalog_page", "upload", "catalog_page"]
+    found = status(http)
+    assert found["last_outcome"] == "failed" and found["consecutive_failures"] == 1
+    assert found["catalog_synced"] == 0
+
+
 def test_an_invalid_page_answer_ends_the_sync(small):
     class Wrong(CatalogRouter):
         def handler(self, request):

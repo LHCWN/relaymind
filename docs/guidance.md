@@ -411,6 +411,8 @@ different list, such as another agent's, is its own revision.
   a rejected record, or a revision you were synced before and no longer hold starts the growing wait.
 - The first request after any change of the host's list is answered through the usual select, because you do not
   hold the new revision yet.
+- With this setting you receive the record of every asset of the list, redacted as for a select, and not only of
+  the 1,000 that one select carries. A skill file still reaches you only as a path, under the rules above.
 - `GET /relay/v1/guidance/sync` adds `catalog_enabled`, `catalog_selects`, `catalog_not_ready`, `catalog_failed`
   and `catalog_synced`, counted since the gateway started.
 - With feedback, a select by revision offered every record, so `not_offered` is 0 for it.

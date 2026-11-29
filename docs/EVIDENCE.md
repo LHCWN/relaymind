@@ -4473,5 +4473,11 @@ the new revision, were both refused, the turn was degraded and the usual select 
 `not_ready`, and the sync of the new revision sent pages only (2 and 5 exchanges, no upload) before the next answer
 by revision. The removed skill was never picked.
 
-Not shown: any model or real selector, skill files, the plugin and a real host, other platforms, 20,000 assets,
-long or Chinese descriptions, several lists at once, repeats and concurrency. One run a cell on a shared machine.
+A second run at 20,000 assets, the largest list a request may hold, in two orders: the same fault without the
+setting (macro recall on the Chinese requests 1.000 with the needed assets first and 0.000 with them last) and
+50 of 50 needed assets reached with it; a select by revision of 654 bytes; p50 2.4 s, of which about 2.0 s is the
+check of the host's list; a catalog sync of 40 exchanges and 17.6 MB, searchable after 36.5 s; peak RSS 306 MiB on
+the gateway side against 170 MiB, and 243 MiB for the double against 70 MiB.
+
+Not shown: any model or real selector, skill files, the plugin and a real host, other platforms, long or Chinese
+descriptions, several lists at once, repeats and concurrency. One run a cell on a shared machine.

@@ -29,6 +29,9 @@ model selects, and it is not an acceptance result.
   records each select carries. **revision**: with `guidance.catalog_url`; the double keeps an index fed by sync and
   serves `/catalog`.
 - Each size and arm ran in a new process with a new selector process, so its memory is its own.
+- `tests/test_guidance_catalog_benchmark.py` checks this record on every test run: the tables below and the two
+  summary files are what the script renders from the two result files, precision, recall and the latency
+  percentiles follow from their request rows, and the short table in `docs/EVIDENCE.md` holds the same numbers.
 
 ## Results
 
@@ -133,6 +136,41 @@ select that answered the turn.
   removed skill. The sync of the new revision then sent only pages, 2 exchanges and 410 kB at 2,000 assets and 5
   exchanges and 1.0 MB at 5,000, with no upload, in 0.7 s and 1.9 s, and the next answer was by revision.
 
+## At the request limit: 20,000 assets
+
+A second run of the same script, `--sizes 20000 --orders needed_first,needed_last`, on the same machine and code:
+the largest list one guidance request may hold, in two orders. Its output is
+[`results-20000.json`](results-20000.json) and [`summary-20000.md`](summary-20000.md).
+
+| Assets | Arm | Order | Needed skills reached | Needed tools reached | Macro P | Macro R | Macro R, zh | p50 ms | p90 ms | Request bytes p50 | By revision |
+| ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 20000 | offer | needed_first | 24/24 | 26/26 | 1.000 | 1.000 | 1.000 | 4013 | 4214 | 568934 | 0/40 |
+| 20000 | offer | needed_last | 12/24 | 13/26 | 0.500 | 0.500 | 0.000 | 4070 | 4345 | 568705 | 0/40 |
+| 20000 | revision | needed_first | 24/24 | 26/26 | 1.000 | 1.000 | 1.000 | 2447 | 2610 | 654 | 40/40 |
+| 20000 | revision | needed_last | 24/24 | 26/26 | 1.000 | 1.000 | 1.000 | 2449 | 2660 | 653 | 40/40 |
+
+| Assets | Arm | Time to searchable, ms | Sync exchanges | Sync request bytes | Gateway side peak RSS, MiB | Selector double peak RSS, MiB |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 20000 | offer | nothing to sync | 0 | 0 | 170 | 70 |
+| 20000 | revision | 36505 | 40 | 17640435 | 306 | 243 |
+
+| Assets | Case | Removed asset reached the selector | Removed asset picked | Answered by revision | Degraded | third_party stage |
+| ---: | --- | --- | --- | --- | --- | --- |
+| 20000 | stale_revision | no | no | no | yes | failed |
+| 20000 | removed_asset_ranked_under_the_new_revision | no | no | no | yes | failed |
+| 20000 | removed_asset_before_the_new_sync | no | no | no | no | ok |
+| 20000 | removed_asset_after_the_new_sync | no | no | yes | no | ok |
+
+- The fault and the change are the same as at 5,000 assets: without the setting the Chinese requests reach their
+  assets when these stand first and not when they stand last, and with it every needed asset reaches the selector.
+- A select by revision is still about 650 bytes. The request takes 2.4 s here, of which about 2.0 s is the check of
+  the 20,000 entries of the host's list, which both arms pay.
+- The catalog sync is at its limits: 20 pages and 20 uploads, 40 of at most 60 exchanges, 17.6 MB in all. The
+  catalog was searchable 36.5 s after the first request, which was answered in 5.7 s through the usual select.
+- Memory at the peak: 306 MiB on the gateway side against 170 MiB without the setting, and 243 MiB for the double
+  against 70 MiB. The peak is during the sync, which builds, checks and encodes every record once.
+- After one needed skill was removed, the sync of the new revision was 20 pages and no upload, 4.1 MB in 6.5 s.
+
 ## What this does not show
 
 - **Model quality.** The double ranks by word match with a fixed word list. Its precision and recall of 1.000 say
@@ -144,8 +182,8 @@ select that answered the turn.
 - **The plugin and a real host.** No OpenClaw turn ran. The host's JSON was not decoded: the latency starts at the
   decoded body.
 - **Other platforms.** Linux only. RSS is read from `/proc`, so the script reports "not measured" elsewhere.
-- **20,000 assets**, the largest list a request may hold, **long descriptions**, and **catalogs with Chinese
-  descriptions**. None of these ran.
+- **Long descriptions** and **catalogs with Chinese descriptions**. Neither ran. The 20,000-asset run has two
+  orders, not four.
 - **Several lists at once.** One list a cell: no two agents with different lists, and no selector that drops a
   revision.
 - **Repeats and variance.** One run a cell, on a shared machine. The latencies are single measurements, and the

@@ -256,6 +256,7 @@ openclaw skills info <name> --json        # filePath 是该技能的 SKILL.md，
 - 按修订的选择请求最多 128 KiB，并与这一轮通常的选择请求共用 `total_ms` 中属于你的那部分时间。
 - 一次目录同步最多 20 页、60 次交换，每次交换使用 `sync_ms`，占用唯一的同步位置。交换失败、有记录被拒绝，或者同步过的修订你已不再持有，都会开始逐步加长的等待。
 - 主机列表发生任何变化之后的第一个请求由通常的选择请求回答，因为你还没有新的修订。
+- 有了这个设置，你会收到列表中每个资产的记录（和选择请求中一样经过脱敏），而不只是一次选择请求所带的 1,000 条。技能文件仍然只以路径的形式到达你这里，并遵守上文的规则。
 - `GET /relay/v1/guidance/sync` 增加了 `catalog_enabled`、`catalog_selects`、`catalog_not_ready`、`catalog_failed` 和 `catalog_synced`，从网关启动起计数。
 - 启用反馈时，按修订的选择请求提供了全部记录，所以它的 `not_offered` 为 0。
 

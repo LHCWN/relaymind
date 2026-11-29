@@ -2822,7 +2822,9 @@ content hash and other answers the gateway refuses; the limits; the wait after a
 feedback for a select by revision; and the launched gateway against the reference selector's `/catalog` on a
 real loopback. Tests of the protocol alone run with a limit of 20 records in place of 1,000, and the tests of
 the real limit and of the order keep 1,000. `tests/test_guidance_catalog_benchmark.py` checks the benchmark's
-data, its catalogs and its metrics, and runs both arms against the reference selector with the small limit.
+data, its catalogs and its metrics, and runs both arms against the reference selector with the small limit. It
+also checks the recorded run: the tables of its record and of `docs/EVIDENCE.md` are rendered from the recorded
+`results.json`, and precision, recall and the latency percentiles follow from its request rows.
 `scripts/guidance_catalog_benchmark.py` is the measurement itself: run it by hand, it is not part of the
 default test run, and its selector is a deterministic double, never a model.
 

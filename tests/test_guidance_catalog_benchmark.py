@@ -223,3 +223,106 @@ def test_where_it_ran_holds_no_name_or_path():
 def test_an_unknown_order_is_refused():
     with pytest.raises(SystemExit):
         harness.main(["--output-dir", "unused", "--orders", "sideways"])
+
+
+# --- the recorded run (docs/evidence/2026-11-29-selector-catalog-revision) ----------------------
+
+RECORD = harness.ROOT / "docs/evidence/2026-11-29-selector-catalog-revision"
+ORDER_NAMES = dict(
+    needed_first="needed first",
+    needed_last="needed last",
+    shuffled_a="shuffle a",
+    shuffled_b="shuffle b",
+)
+
+
+# The main run, and the second run at the largest list one request may hold.
+RUNS = [("results.json", "summary.md", 24), ("results-20000.json", "summary-20000.md", 4)]
+
+
+def recorded_cells(results: str = "results.json") -> list[dict]:
+    import json
+
+    return json.loads((RECORD / results).read_text("utf-8"))["cells"]
+
+
+@pytest.mark.parametrize(("results", "summary", "_"), RUNS)
+def test_the_recorded_tables_are_rendered_from_the_recorded_output(results, summary, _):
+    """RM16: no number in a table of the record is typed by hand. Each table is what the script
+    renders from its result file, in the summary file and in the README."""
+    cells = recorded_cells(results)
+    tables = [harness.table(cells), harness.cost_table(cells), harness.changes_table(cells)]
+    assert (RECORD / summary).read_text("utf-8") == "\n\n".join(tables) + "\n"
+    readme = (RECORD / "README.md").read_text("utf-8")
+    for rendered in tables:
+        assert rendered in readme
+    # A changed number in the output is a changed table.
+    cells[0]["orders"]["needed_first"]["macro_recall"] = 0.123
+    assert harness.table(cells) not in readme
+
+
+@pytest.mark.parametrize(("results", "_", "measured"), RUNS)
+def test_the_recorded_precision_and_recall_follow_from_the_recorded_rows(results, _, measured):
+    """RM16, spec 0.74: macro precision and recall are computed again from each request's picks."""
+    compare = harness._compare()
+    cases = {case["case"]: case for case in harness.load_cases(DATA)}
+    checked = 0
+    for cell in recorded_cells(results):
+        for order, found in cell["orders"].items():
+            rows = [row for row in cell["rows"] if row["order"] == order]
+            assert len(rows) == found["requests"] == len(cases)
+            graded = [
+                dict(
+                    picks=row["picks"],
+                    acceptable=cases[row["case"]]["expected"],
+                    kind=cases[row["case"]]["kind"],
+                    language=cases[row["case"]]["language"],
+                )
+                for row in rows
+            ]
+            again = compare.set_metrics(graded)
+            for name in ("macro_precision", "macro_recall", "micro_precision", "micro_recall"):
+                assert again[name] == pytest.approx(found[name]), (cell["size"], order, name)
+            assert compare.by_language(graded)["zh"]["macro_recall"] == pytest.approx(
+                found["by_language"]["zh"]["macro_recall"]
+            )
+            times = [row["ms"] for row in rows]
+            assert found["latency_ms"] == dict(
+                p50=harness.percentile(times, 0.5), p90=harness.percentile(times, 0.9)
+            )
+            assert found["answered_by_revision"] == sum(harness.by_revision(row) for row in rows)
+            checked += 1
+    assert checked == measured  # Every size, arm and order of the run.
+
+
+def test_the_evidence_index_holds_the_recorded_numbers():
+    """RM16: the short table in docs/EVIDENCE.md is the recorded output, order by order where the
+    orders differ and as a range where they do not."""
+    text = (harness.ROOT / "docs/EVIDENCE.md").read_text("utf-8")
+    section = text[text.index("## 2026-11-29 — Selector catalog revision") :]
+
+    def span(values: list[int], thousands: bool = True) -> str:
+        form = "{:,}" if thousands else "{}"
+        low, high = form.format(min(values)), form.format(max(values))
+        return low if low == high else f"{low} to {high}"
+
+    for cell in recorded_cells():
+        orders = cell["orders"]
+        split = cell["arm"] == "offer" and cell["size"] > 1000
+        for group in [[order] for order in orders] if split else [list(orders)]:
+            found = [orders[order] for order in group]
+            reached = {
+                f["needed_reached"]["skills"][0] + f["needed_reached"]["tools"][0] for f in found
+            }
+            assert len(reached) == 1
+            first = found[0]
+            row = (
+                f"| {cell['size']:,} | {cell['arm']} "
+                f"| {ORDER_NAMES[group[0]] if split else 'all four'} | {reached.pop()}/50 "
+                f"| {first['macro_precision']:.3f} | {first['macro_recall']:.3f} "
+                f"| {first['by_language']['zh']['macro_recall']:.3f} "
+                f"| {span([round(f['latency_ms']['p50']) for f in found], False)} "
+                f"| {span([round(f['latency_ms']['p90']) for f in found], False)} "
+                f"| {span([f['request_bytes']['p50'] for f in found])} |"
+            )
+            assert row in section, row

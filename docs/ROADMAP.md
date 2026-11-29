@@ -1939,7 +1939,8 @@ turn and by a catalog sync in pages after the answer. Deterministic tests use a 
 selector (`tests/test_guidance_catalog.py`). A measurement with a deterministic selector double over 1,000, 2,000
 and 5,000 assets in four orders shows the fault and the change: without the setting a Chinese request reaches its
 English-described assets only by their place in the list, and with it every needed asset reaches the selector, at
-about 650 bytes a select ([record](evidence/2026-11-29-selector-catalog-revision/README.md)). Not measured: a real
-selector or model, skill files, a real host turn, other platforms, 20,000 assets, several lists at once. Not done:
+about 650 bytes a select; a second run at 20,000 assets, the request limit, shows the same
+([record](evidence/2026-11-29-selector-catalog-revision/README.md)). Not measured: a real
+selector or model, skill files, a real host turn, other platforms, several lists at once. Not done:
 the same for recommendations, and a selector that keeps several versions of one asset. The owner still has to
 review the spec 0.77 anchor comment in `asset_evidence.py`.
