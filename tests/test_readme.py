@@ -64,3 +64,32 @@ def test_the_gateway_reference_moved_whole_and_old_anchors_still_land():
     for title in ("Install", "Configure", "Supported OpenClaw releases", "Scope and evidence"):
         section(title)
     assert "docs/gateway.md" in section("Configure")
+
+
+def test_the_readme_says_how_to_use_the_gateway_without_openclaw():
+    """RM19, RM34, RM45: the gateway's three interfaces are plain HTTP and need no OpenClaw."""
+    import json
+
+    from relaymind.guidance import parse_guidance_request, validate_guidance_result
+
+    beyond = section("Use it without OpenClaw")
+    for needed in (
+        "/relay/v1/guidance",
+        "/relay/v1/guidance/feedback",
+        "/relay/v1/recommendations",
+        "http://127.0.0.1:8080/v1",
+        "docs/gateway.md",
+        "docs/asset-selection.md",
+        "src/relaymind/guidance/schemas/guidance_request.v1.json",
+        "src/relaymind/guidance/schemas/guidance_result.v1.json",
+        "integrations/openclaw/guidance-plugin/index.js",
+    ):
+        assert needed in beyond, needed
+    request, answer = (
+        json.loads(block) for block in re.findall(r"```json\n(.*?)```", beyond, re.S)
+    )
+    parse_guidance_request(request)
+    validate_guidance_result(answer)
+    # The opening still says where the focus is, and points here.
+    opening = README.split("\n## ")[0]
+    assert "OpenClaw" in opening and "(#use-it-without-openclaw)" in opening

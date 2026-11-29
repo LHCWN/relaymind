@@ -2141,6 +2141,9 @@ pre-release development.
 
 ### Changed
 
+- README: a new section, "Use it without OpenClaw", says that the gateway's three interfaces are plain HTTP and
+  shows how another agent host calls per-prompt guidance, with a request and the gateway's real answer. The opening
+  keeps OpenClaw as the focus and points to it. No behavior or specification change.
 - README: a simpler first page with an architecture picture (`docs/images/architecture.svg`), how one prompt
   flows, four install steps that need no model and no API key, what a better selector such as magpie-picker adds
   with the sources of its numbers, and short Technology and Design decisions sections. The gateway reference
