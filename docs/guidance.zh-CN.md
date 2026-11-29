@@ -32,7 +32,7 @@
    | `keywords = "external"`, `picker = "external"` | 一个 API 密钥 | 同上，效果最好，稍慢一些 |
    | `primary = "http"` | 你的选择器 | 由你的选择器选择 |
 
-   网关启动时需要一个 `[local_model]` 或 `[external_model]` 表，即使引导功能从不调用它。
+   网关启动时需要一个 `[local_model]` 或 `[external_model]` 表，即使引导功能从不调用它。想在没有模型的情况下启动，请把 [`relaymind.openclaw.example.toml`](../relaymind.openclaw.example.toml) 复制为 `relaymind.toml`：它包含上表第一行的设置和一个占位的 `[external_model]` 表，不需要下载，也不需要 API 密钥。
 
    只有提示词中含有拉丁字母以外的文字时才会运行关键词步骤，所以英文提示词依然很快。当选择模型什么也没找到时，任何提示词都会再运行一次关键词步骤，因为提示词可能和正确的技能没有共同的词。像“好的，就这么做”这样简短、自身的词又找不到强匹配的后续提示词，会和用户刚才说的话一起匹配。
 

@@ -1,0 +1,67 @@
+# Starter configuration for per-prompt guidance in OpenClaw (docs/guidance.md;
+# spec sections 7.7 and 14.1). Copy it to relaymind.toml and start the gateway
+# from the repository root:
+#
+#   relaymind serve --config relaymind.toml
+#
+# It starts as it is: no local model, no download and no API key. Guidance then
+# works by plain word match, which never calls a model. Relative paths resolve
+# against the directory you start the command in. No credential belongs in this
+# file. Every other setting is described in relaymind.example.toml.
+
+[server]
+host = "127.0.0.1"          # loopback only; any other address stops startup
+port = 8080
+
+[store]
+path = "relaymind.sqlite3"
+
+[skills]
+roots = ["skills"]
+
+[sandbox]
+seed = "tests/fixtures/sandbox/baseline.json"
+work_dir = ".relaymind/sandbox"
+
+# The gateway needs one model table to start. This placeholder is enough for
+# word-match guidance, which never calls it. To use a real external model (for
+# the picker, for keywords, or as the OpenClaw model provider), put your
+# provider's values here and export the key in the shell that starts the gateway:
+#   macOS / Linux:  export RELAYMIND_EXTERNAL_API_KEY=...
+#   Windows:        $env:RELAYMIND_EXTERNAL_API_KEY = "..."
+[external_model]
+base_url = "https://api.example.com/v1"
+model = "your-model-id"
+context_limit = 128000
+api_key_env = "RELAYMIND_EXTERNAL_API_KEY"
+
+[policy]
+degraded_mode = false
+enabled_workflows = []
+
+# Optional. Without this table the trace UI at /ui is not served.
+[ui]
+mode = "live"
+
+# Per-prompt guidance (RM45 to RM48). With both stages at "none" the gateway
+# proposes up to max_picks strong word matches and OpenClaw's model chooses.
+# With a real [external_model] above, set picker = "external" for the best
+# choice among similar skills, and keywords = "external" for prompts in a
+# language other than the one your skills are written in.
+[guidance]
+enabled = true
+keywords = "none"
+picker = "none"
+max_picks = 8
+
+# Or let your own selector choose (docs/guidance.md, "Connect your own
+# algorithm"). Replace the [guidance] table above with this one:
+# [guidance]
+# enabled = true
+# primary = "http"
+# name = "example_intent"
+# version = "1"
+# url = "http://127.0.0.1:8940/select"
+# sync_url = "http://127.0.0.1:8940/sync"
+# feedback_url = "http://127.0.0.1:8940/feedback"
+# total_ms = 12000

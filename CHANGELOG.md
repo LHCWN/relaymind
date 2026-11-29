@@ -10,6 +10,10 @@ pre-release development.
 
 ### Added
 
+- `relaymind.openclaw.example.toml` (RM26; RM45; sections 7.7 and 14.1): a starter launch file for per-prompt
+  guidance in OpenClaw. It starts as it is, with a placeholder `[external_model]` table and word-match guidance, so
+  a first start needs no local model, no download and no API key. The README and both guidance tutorials name it.
+  No launcher behavior changes.
 - Specification 0.75 (RM47; RM48; AC42; AC43; section 7.7; #301): two optional additions for a third-party guidance
   selector. Neither changes selection v2 or selector sync for a selector that does not use them.
   - **Partial answer.** While some offered pairs are not indexed, or a ranking stage it needs is not available, a

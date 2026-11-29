@@ -1,6 +1,8 @@
 # Example configuration for `relaymind serve --config relaymind.example.toml`
 # (spec 0.75 section 14.1). Copy it and edit. Relative paths resolve against
 # the directory you start the command in. No credential belongs in this file.
+# For OpenClaw guidance alone, relaymind.openclaw.example.toml is a shorter file
+# that starts as it is, with no local model.
 
 [server]
 host = "127.0.0.1"          # loopback only; any other address stops startup
