@@ -93,6 +93,8 @@
 
 选择这一部分本来就是可以替换的。你的算法取代词匹配、关键词和选择模型，之后的一切对任何选择器都相同：提示、严格限制和指标。
 
+现成的本地选择器是 [magpie-picker](https://github.com/LHCWN/magpie-picker)：它在你的机器上运行一个嵌入模型，不需要 API 密钥，并且会从每一轮实际使用的技能和工具中学习。启动它，把它打印的 `[guidance]` 表粘贴到启动文件里，再重启网关；步骤以及它相对词匹配的优势见 [README](../README.md#better-selection-with-magpie-picker)。本节其余内容用于编写你自己的选择器。
+
 你的算法是一个响应单个请求的本地 HTTP 服务。协议已公开：[请求](../src/relaymind/selection/schemas/selection_request.v2.json)、[响应](../src/relaymind/selection/schemas/selection_result.v2.json)。[`scripts/example_intent_selector.py`](../scripts/example_intent_selector.py) 是一个约 200 行的完整选择器，不依赖 RelayMind。复制它即可开始。
 
 ```bash

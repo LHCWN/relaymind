@@ -2141,6 +2141,14 @@ pre-release development.
 
 ### Changed
 
+- README: a simpler first page with an architecture picture (`docs/images/architecture.svg`), how one prompt
+  flows, four install steps that need no model and no API key, what a better selector such as magpie-picker adds
+  with the sources of its numbers, and short Technology and Design decisions sections. The gateway reference
+  (Configure, Without a local model, Loopback HTTP selector, Start, Use) moved unchanged to `docs/gateway.md`; the
+  old README anchors still land. The other guides follow: both guidance tutorials name magpie-picker as a ready-made
+  local selector, the OpenClaw integration guides say which guide and which releases apply to each plugin, the
+  architecture guide shows the picture and the launch files, and the model, skill, release and contributor guides
+  point to the README's install steps. No behavior or specification change.
 - Documentation wording: the active documents and the dated design records describe project requirements, goals
   and the operator, and no longer name a requesting party. The recommendation walkthrough's sample store folder is
   `/var/tmp/relaymind-demo` and its sample user is `local-user`; the `TESTING.md` section is "Recommendation

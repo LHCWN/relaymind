@@ -1,5 +1,8 @@
 # Model artifacts
 
+The local model is optional. Per-prompt guidance in OpenClaw starts without it (see the
+[README](../README.md#install)); you need this page for local keywords, local inference or the live tests.
+
 Pinned model artifact manifests (RM18, spec section 6). The GGUF files
 themselves are not checked in; download them from the manifest's
 `source_url` at `source_revision` and verify with

@@ -2,7 +2,7 @@
 
 [English](README.md#native-recommendations-and-explicit-actions) · [目录配置](../../docs/asset-selection.zh-CN.md)
 
-已验证的 OpenClaw 版本是 2026.10.7；声明的兼容范围是 `>=2026.10.7 <2027.0.0-0`（范围内较新的版本可加载，但未经验证）。另需包内声明的 Node 版本。推理提供方仍使用
+已验证的 OpenClaw 版本是 2026.10.7；声明的兼容范围是 `>=2026.10.7 <2027.0.0-0`（范围内较新的版本可加载，但未经验证）。按提示词引导使用另一个插件，范围从 2026.10.5 开始，见[引导教程](../../docs/guidance.zh-CN.md)和 [README](../../README.md#supported-openclaw-releases)。另需包内声明的 Node 版本。推理提供方仍使用
 `relaymind-client-tools`；OpenClaw 继续负责工具、权限和审批。
 
 固定2026.10.7 的 `direct_actions` 资格现已启用：普通安装入口支持个人发现推荐、

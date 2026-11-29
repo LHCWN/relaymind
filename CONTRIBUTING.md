@@ -2,6 +2,9 @@
 
 Thanks for your interest in contributing to **RelayMind**.
 
+To use RelayMind rather than change it, follow the [README](README.md#install); the steps below set up a
+development environment.
+
 ## Development prerequisites
 
 - **Python 3.12+**

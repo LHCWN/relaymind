@@ -132,6 +132,11 @@ Choose it knowing two things:
 The selection part is made to be replaced. Your algorithm takes the place of word match, keywords and picker,
 and everything after it stays the same for any selector: the hint, the strict limit and the metrics.
 
+A ready-made local selector is [magpie-picker](https://github.com/LHCWN/magpie-picker): it runs an embedding model on your machine, needs no API
+key, and learns from what each turn used. Start it, paste the `[guidance]` table it prints into the launch file and
+restart the gateway; the [README](../README.md#better-selection-with-magpie-picker) has the steps and what it adds
+over word match. The rest of this section is for writing a selector of your own.
+
 Your algorithm is a local HTTP service that answers one request. The contract is published:
 [request](../src/relaymind/selection/schemas/selection_request.v2.json),
 [response](../src/relaymind/selection/schemas/selection_result.v2.json).

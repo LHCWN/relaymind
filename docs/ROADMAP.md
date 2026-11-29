@@ -1881,7 +1881,8 @@ Implemented: `relaymind openclaw guidance` runs the host side of guidance and wr
 twice against the real host 2026.10.7 in an isolated home on Linux, with a fake MCP server: after the second run the
 plugin was loaded with no diagnostics and the configuration held one load path and the expected settings. This is a functional check, not platform qualification. Not run:
 Windows, macOS, a full guided turn after this setup, and any OpenClaw release other than 2026.10.7. The host's list has
-names only, so tools have no description until an operator adds one.
+names only, so tools have no description until an operator adds one. Later status: guided turns and other releases
+were checked for spec 0.76, in the next section.
 
 ## Guidance plugin declared range (spec 0.76; RM45, RM46; AC41)
 

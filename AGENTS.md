@@ -32,7 +32,8 @@ instead of copying milestone status into this contributor guide.
 
 For task-specific instructions, use [testing](docs/TESTING.md),
 [developer scripts](scripts/README.md), [skill packages](skills/README.md),
-[model setup](models/README.md), and the [OpenClaw integration](integrations/openclaw/README.md).
+[model setup](models/README.md), the [gateway quickstart](docs/gateway.md), and the
+[OpenClaw integration](integrations/openclaw/README.md).
 M10 operator setup starts with [asset selection](docs/asset-selection.md);
 its contracts remain in specification sections 4.6–14.5.
 
