@@ -66,6 +66,8 @@ goes on without a hint and without a limit, and OpenClaw's own search still work
 
    `maxSkillsInPrompt` applies to every agent of that OpenClaw. The plugin declares `>=2026.10.7 <2027.0.0-0` to OpenClaw, so it
    loads on 2026.10.7 and on any later 2026 release; the command refuses an earlier release and a 2027 release.
+   An earlier release is refused on purpose: before 2026.10.5 the plugin gives no hint there, or the host has no
+   `skills_read` and `skills_search` at all.
    RelayMind is tested on 2026.10.7 only. On another release the command says once that it is unqualified and goes
    on; a [functional check](evidence/2026-11-29-guidance-host-range/README.md) saw the hint and the strict limit
    work on 2026.10.34 and 2026.11.12. If a host ever skips the plugin, the model sees no list and no hint, so give

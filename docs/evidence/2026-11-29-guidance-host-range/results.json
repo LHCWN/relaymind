@@ -160,5 +160,144 @@
         "diagnostics": []
       }
     }
-  ]
+  ],
+  "earlier_releases": {
+    "note": "A scratch copy of the plugin that declared >=2026.1.0 <2027.0.0-0, so the host would load it. Not the shipped declaration.",
+    "turns": [
+      {
+        "host_release": "2026.10.6",
+        "host_exit": 0,
+        "model_requests_hint_turn": 1,
+        "hint_seen": true,
+        "tools_offered": [
+          "read",
+          "skills_read",
+          "skills_search"
+        ],
+        "strict_refused": true
+      },
+      {
+        "host_release": "2026.10.5",
+        "host_exit": 0,
+        "model_requests_hint_turn": 1,
+        "hint_seen": true,
+        "tools_offered": [
+          "read",
+          "skills_read",
+          "skills_search"
+        ],
+        "strict_refused": true
+      },
+      {
+        "host_release": "2026.10.4",
+        "host_exit": 0,
+        "model_requests_hint_turn": 1,
+        "hint_seen": false,
+        "tools_offered": [
+          "read",
+          "skills_read",
+          "skills_search"
+        ],
+        "strict_refused": false
+      },
+      {
+        "host_release": "2026.10.3",
+        "host_exit": 0,
+        "model_requests_hint_turn": 1,
+        "hint_seen": false,
+        "tools_offered": [
+          "read",
+          "skills_read",
+          "skills_search"
+        ],
+        "strict_refused": false
+      },
+      {
+        "host_release": "2026.10.2",
+        "host_exit": 0,
+        "model_requests_hint_turn": 1,
+        "hint_seen": false,
+        "tools_offered": [
+          "read",
+          "skills_read",
+          "skills_search"
+        ],
+        "strict_refused": false
+      },
+      {
+        "host_release": "2026.10.1",
+        "host_exit": 0,
+        "model_requests_hint_turn": 1,
+        "hint_seen": false,
+        "tools_offered": [
+          "read",
+          "skills_read",
+          "skills_search"
+        ],
+        "strict_refused": false
+      },
+      {
+        "host_release": "2026.9.37",
+        "host_exit": 0,
+        "model_requests_hint_turn": 1,
+        "hint_seen": false,
+        "tools_offered": [
+          "read"
+        ],
+        "strict_refused": false
+      },
+      {
+        "host_release": "2026.9.1",
+        "host_exit": 0,
+        "model_requests_hint_turn": 1,
+        "hint_seen": false,
+        "tools_offered": [
+          "read"
+        ],
+        "strict_refused": false
+      },
+      {
+        "host_release": "2026.8.35",
+        "host_exit": 0,
+        "model_requests_hint_turn": 1,
+        "hint_seen": false,
+        "tools_offered": [
+          "read"
+        ],
+        "strict_refused": false
+      },
+      {
+        "host_release": "2026.7.35",
+        "host_exit": 1,
+        "model_requests_hint_turn": 0,
+        "hint_seen": false,
+        "tools_offered": [],
+        "strict_refused": false
+      },
+      {
+        "host_release": "2026.6.35",
+        "host_exit": 1,
+        "model_requests_hint_turn": 0,
+        "hint_seen": false,
+        "tools_offered": [],
+        "strict_refused": false
+      },
+      {
+        "host_release": "2026.4.29",
+        "host_exit": 1,
+        "model_requests_hint_turn": 0,
+        "hint_seen": false,
+        "tools_offered": [],
+        "strict_refused": false
+      },
+      {
+        "host_release": "2026.2.26",
+        "host_exit": 1,
+        "model_requests_hint_turn": 0,
+        "hint_seen": false,
+        "tools_offered": [],
+        "strict_refused": false
+      }
+    ]
+  }
 }

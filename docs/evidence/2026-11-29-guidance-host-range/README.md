@@ -45,6 +45,24 @@ host home. Both runs printed the one "unqualified" line, ended with "The guidanc
 loaded", and `plugins inspect relaymind-guidance --runtime --json` showed `status: loaded`, enabled, and no
 diagnostics.
 
+## Why the range does not start earlier
+
+The same two scenarios ran on 13 earlier 2026 releases, with a scratch copy of the plugin that declared
+`>=2026.1.0 <2027.0.0-0` so that the host would load it. That copy is not shipped.
+
+| Host release | What happened |
+| --- | --- |
+| 2026.10.6, 2026.10.5 | Hint in the prompt, and the strict limit refused the call: the plugin works. |
+| 2026.10.4, 2026.10.3, 2026.10.2, 2026.10.1 | The host has `skills_read` and `skills_search`, and the turn ran, but there was no hint and no refusal. Nothing reported a fault. |
+| 2026.9.37, 2026.9.1, 2026.8.35 | The host offered the model only `read`: it has no `skills_read` or `skills_search`, which the hint and the limit are built on. No hint. |
+| 2026.7.35, 2026.6.35, 2026.4.29, 2026.2.26 | The host turn failed (exit 1) before any model request. |
+
+So a lower bound before 2026.10.5 would let the host load a plugin that does nothing, on a host whose skill list
+the setup has emptied: the model would get no list and no hint, with no error. Refusing such a release before any
+change is the safe behavior. 2026.10.5 and 2026.10.6 work in this check; the declared range still starts at
+2026.10.7, the one release the plugin is built and tested on and the provider plugin's lower bound. Why 2026.10.1
+to 2026.10.4 give no hint was not investigated.
+
 ## What this does not show
 
 - Any release other than the three above, and any platform other than Linux x86-64.
