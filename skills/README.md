@@ -1,5 +1,8 @@
 # Demo skill packages
 
+These are the sandbox skills of the managed gateway and its demo. They are not the skills OpenClaw offers:
+per-prompt guidance reads those from OpenClaw and never from this folder.
+
 One directory per skill. This directory is the default skill root,
 `skills/`, a path relative to the working directory, so the gateway
 finds it when it starts in the checkout root; started anywhere else,

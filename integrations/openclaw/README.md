@@ -1,6 +1,9 @@
 # RelayMind provider for OpenClaw
 
-This guide covers provider installation and the optional recommendation panel.
+This guide covers provider installation and the optional recommendation panel. For per-prompt guidance, which most
+setups start with and which needs neither of them, follow the [README](../../README.md#install) and the
+[guidance plugin](guidance-plugin/README.md). Which OpenClaw releases each plugin takes is in
+[Supported OpenClaw releases](../../README.md#supported-openclaw-releases).
 Use the [roadmap](../../docs/ROADMAP.md) for delivery status and the
 [evidence record](../../docs/EVIDENCE.md#openclaw-plugin-platforms-145) for
 measured host coverage. Dated observations below apply to their recorded revisions.
@@ -130,8 +133,9 @@ beyond what OpenClaw already uses.
 # 1. Install, configure and enable the plugin in OpenClaw (one command).
 relaymind openclaw install --release /path/to/release-folder
 
-# 2. Start the gateway. It prints an application token. Needs an external
-#    model in relaymind.toml (copy relaymind.example.toml first).
+# 2. Start the gateway. It prints an application token. Needs a real external
+#    model in relaymind.toml (copy relaymind.example.toml first; the placeholder
+#    in relaymind.openclaw.example.toml is enough for guidance only).
 relaymind serve --config relaymind.toml
 
 # 3. In a second terminal, give the token to OpenClaw (paste it, press Enter).

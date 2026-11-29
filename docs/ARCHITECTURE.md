@@ -6,6 +6,11 @@ spec is the source of truth; this page only explains where things live.
 Implementation and qualification status belong to the [roadmap](ROADMAP.md).
 Follow the linked operator guides for commands.
 
+![RelayMind architecture: OpenClaw, the RelayMind gateway, a selector and optional models on one machine](images/architecture.svg)
+
+The picture shows the parts at run time; the [README](../README.md#how-one-prompt-flows) walks one prompt through
+them. The table below maps each part to its code.
+
 ## Component map
 
 | Component | Directory | Main files | Responsibility |
@@ -32,6 +37,9 @@ Follow the linked operator guides for commands.
 
 Supporting files:
 
+- Launch files: [`relaymind.openclaw.example.toml`](../relaymind.openclaw.example.toml) is the short starter for
+  guidance in OpenClaw, and [`relaymind.example.toml`](../relaymind.example.toml) shows every setting. The
+  [gateway quickstart](gateway.md) explains them.
 - [Developer scripts](../scripts/README.md) index the launch, benchmark,
   qualification and diagnostic commands.
 - [Demo skills](../skills/README.md) define package layout and the shipped

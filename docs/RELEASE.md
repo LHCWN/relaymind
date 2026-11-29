@@ -175,7 +175,8 @@ guide), and `package.json`, and has no runtime dependency (`openclaw` is the
 peer the host provides). It is not published to a registry. CI uploads it
 from each runner. Declared compatibility (spec 0.70): OpenClaw
 `>=2026.10.7 <2027.0.0-0` (`openclaw.compat.pluginApi` and the peer dependency);
-only 2026.10.7 is qualified, and `release.json` names both. Node
+only 2026.10.7 is qualified, and `release.json` names both. The guidance plugin is not in this artifact: it is
+loaded from the checkout by `relaymind openclaw guidance` and declares `>=2026.10.5 <2027.0.0-0` (spec 0.76). Node
 `>=24.22.1 <25 || >=26.12.1`.
 
 Supported environments. A row says what ran on that environment, never more.

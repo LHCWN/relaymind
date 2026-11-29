@@ -2,72 +2,140 @@
 
 **Show your OpenClaw agent only the skills and tools each prompt needs.**
 
-A long skill list costs context on every turn. RelayMind runs next to
-[OpenClaw](integrations/openclaw/README.md) on your machine, picks the few skills and MCP tools that fit a prompt, and
-names them to the model. OpenClaw keeps ownership of sessions, tool execution, permissions and approvals.
+An agent with hundreds of skills and MCP tools puts every description into every prompt. That costs context on each
+turn and makes the right skill harder to find. RelayMind runs next to [OpenClaw](integrations/openclaw/README.md) on
+your machine. Before each prompt it picks the few skills and tools that fit and names them to the model. OpenClaw
+keeps ownership of sessions, tool execution, permissions and approvals.
+
+![RelayMind architecture: OpenClaw, the RelayMind gateway, a selector and optional models on one machine](docs/images/architecture.svg)
 
 ## What it does for OpenClaw
 
-| Part | What you get | Start here |
+| Part | What you get | Guide |
 | --- | --- | --- |
-| **Per-prompt guidance** | The model sees the skills and tools this prompt needs instead of the full list. Works across English and Chinese, and can optionally refuse what was not selected. | [Guidance tutorial](docs/guidance.md) · [简体中文](docs/guidance.zh-CN.md) |
-| **Recommendations** | Search your skill and MCP tool library, compare candidates and choose. Low-confidence results ask you, and a recommendation never installs or runs anything. | [Recommendation setup](docs/asset-selection.md) · [简体中文](docs/asset-selection.zh-CN.md) |
-| **Model gateway** | Use a local model when it is suitable and hand off to an external model when needed, keeping completed tool results and the remaining budget. | [OpenClaw provider setup](integrations/openclaw/README.md#install-guide) |
+| **Per-prompt guidance** | The model sees the skills and tools this prompt needs instead of the full list. It works across English and Chinese, and can refuse what was not selected if you ask for that. | [Guidance tutorial](docs/guidance.md) · [简体中文](docs/guidance.zh-CN.md) |
+| **Recommendations** | Search your skill and MCP tool library, compare candidates and choose. A recommendation never installs or runs anything. | [Recommendation setup](docs/asset-selection.md) · [简体中文](docs/asset-selection.zh-CN.md) |
+| **Model gateway** | An OpenAI-compatible endpoint that uses a local model when it is suitable and an external model when needed. | [OpenClaw provider setup](integrations/openclaw/README.md#install-guide) · [Gateway quickstart](docs/gateway.md) |
 
-Turn on only the parts you want. Each one runs through the local `relaymind` gateway.
+Turn on only the parts you want. Most setups start with guidance alone, and that is what the steps below install.
 
-## Set up guidance in OpenClaw
+## How one prompt flows
 
-After [installing RelayMind](#install), copy the starter launch file. It has guidance turned on and starts as it is,
-with no local model, no download and no API key:
+1. You write a prompt in OpenClaw. The guidance plugin sends the prompt and the list of skills and tools that
+   OpenClaw would offer to the gateway on `127.0.0.1`.
+2. The gateway asks a selector which few fit. The built-in selector is plain word match. A better one, such as
+   [magpie-picker](#better-selection-with-magpie-picker), plugs in over HTTP.
+3. The gateway checks the answer: it passes on only assets that OpenClaw offered for this prompt.
+4. The plugin adds one labeled hint to the prompt. The model loads what it needs with OpenClaw's own tools.
+5. If anything fails or is slow, the turn goes on without a hint. Nothing is blocked.
+
+## Install
+
+<a id="set-up-guidance-in-openclaw"></a>
+
+You need Python 3.12 or newer, git, and OpenClaw 2026.10.5 or newer (see
+[Supported OpenClaw releases](#supported-openclaw-releases)). RelayMind is tested on macOS (Apple Silicon) and
+Windows (x86-64), with no WSL or Docker; on Linux it runs and is used for functional checks. This setup downloads
+no model and needs no API key.
+
+**1. Install RelayMind and start the gateway.**
 
 ```bash
+git clone https://github.com/LHCWN/relaymind.git
+cd relaymind
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e .
 cp relaymind.openclaw.example.toml relaymind.toml
-```
-
-On Windows PowerShell, use `Copy-Item relaymind.openclaw.example.toml relaymind.toml`. In a launch file of your own,
-the same setting is:
-
-```toml
-[guidance]
-enabled = true
-```
-
-Start the gateway in its own terminal and put the application token it prints in `RELAYMIND_APP_TOKEN` for the OpenClaw
-process. The gateway needs one [model table](#configure) to start, but plain word matching never calls it, so the
-starter file's placeholder table is enough:
-
-```bash
 relaymind serve --config relaymind.toml
 ```
 
-Once it is running, run one command. It uses OpenClaw's own commands to install the plugin, stop listing every skill in
-the prompt and, with `--tools-file`, write the list of your MCP tools:
+On Windows PowerShell, use `python -m venv .venv`, `.\.venv\Scripts\Activate.ps1` and
+`Copy-Item relaymind.openclaw.example.toml relaymind.toml`.
 
-```bash
-relaymind openclaw guidance --tools-file ~/.relaymind/tools.json
+The gateway prints its address and a token. Leave it running:
+
+```text
+Serving on http://127.0.0.1:8080
+Application token: <token>
 ```
 
-If the gateway stops for long, the model sees no skill list and no hint. Give it the list back with
-`openclaw config unset skills.limits.maxSkillsInPrompt`.
+**2. Connect OpenClaw.** In a second terminal, in the same folder:
 
-Which OpenClaw releases this works on: [Supported OpenClaw releases](#supported-openclaw-releases).
+```bash
+source .venv/bin/activate
+relaymind openclaw guidance
+```
 
-[A small local model or a cheap external one](docs/guidance.md#set-it-up) improves mixed-language prompts and similar
-skills. To use your own selection algorithm, see
-[Connect your own algorithm](docs/guidance.md#connect-your-own-algorithm).
+This one command uses OpenClaw's own commands to install the guidance plugin, check that it loaded, and stop
+listing every skill in the prompt. Add `--tools-file ~/.relaymind/tools.json` to offer your MCP tools too.
 
-## Use RelayMind as the OpenClaw model provider
+**3. Give OpenClaw the token.** The guidance plugin reads it from `RELAYMIND_APP_TOKEN`: set that variable to the
+printed token in the environment that starts OpenClaw, and restart OpenClaw. The gateway makes a new token at every start, so repeat this step after you
+restart the gateway.
 
-Install the included provider plugin with `relaymind openclaw install --release <folder>`, then select
-`relaymind/relaymind-client-tools`. The [install guide](integrations/openclaw/README.md#install-guide) has the user and
-developer steps; the [operator guide](integrations/openclaw/README.md#operator-guide-145) owns the Node requirements,
-token setup and configuration.
+**4. Check it.** Ask something in OpenClaw: the request sent to the model now starts with
+`[RelayMind guidance, not from the user]` and names a few skills. Or ask the gateway yourself, with the token in
+`RELAYMIND_APP_TOKEN` in that shell:
 
-The optional recommendation panel supports discovery, explicit choices, feedback and qualified native skill selection.
-Selection is distinct from observed instruction use; loaded skill use and MCP execution have separate gates. See the
-[panel guide](integrations/openclaw/README.md#native-recommendations-and-explicit-actions) or
-[简体中文](integrations/openclaw/README.zh-CN.md).
+```bash
+curl -sS http://127.0.0.1:8080/relay/v1/guidance \
+  -H "Authorization: Bearer $RELAYMIND_APP_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"schema_version":1,"task_text":"merge two pdf files",
+       "assets":[{"name":"pdf-merge","kind":"skill","description":"Merge pdf documents"}]}'
+```
+
+The answer names `pdf-merge` with `"chosen_by":"word_match"`.
+
+To undo the setup, give the model its skill list back with
+`openclaw config unset skills.limits.maxSkillsInPrompt`. Do the same if the gateway will be stopped for long,
+because without it the model sees no skill list and no hint. The [guidance tutorial](docs/guidance.md) has every
+option, including the strict limit.
+
+## Better selection with magpie-picker
+
+The steps above give you word match: fast, with nothing to install, but it only finds a skill whose description
+shares words with the prompt. It cannot connect a Chinese prompt to an English skill, and it cannot tell similar
+skills apart. On the similar-skill holdout it put the right skill first for 49% of the English one-skill prompts and
+7% of the Chinese ones ([record of 2026-11-23](docs/EVIDENCE.md#2026-11-23--asset-router-against-the-default-rm47-ac42)).
+
+[magpie-picker](https://github.com/LHCWN/magpie-picker) is a selector built for RelayMind that fixes this without
+sending anything out of the machine:
+
+- **Local and private.** One small embedding model on your CPU. No API key, and no prompt leaves the machine.
+- **Works across languages and similar skills.** It compares meaning, not words.
+- **Learns your own skills.** After each turn RelayMind tells it which skills and tools the turn used, and it finds
+  them for the next request worded like it.
+- **Fast.** About 0.2 to 0.3 s a request on RelayMind's benchmark requests. On its larger assets-match benchmark
+  it took 0.64 s at the median, where a hosted chat model asked to choose took 7.3 s.
+
+Its own measurements on the same similar-skill holdout: macro precision 83% and macro recall 78%, with no pick on
+unrelated requests. A hosted chat-model picker reached 70% and 96% there: it finds more, and magpie-picker is more
+precise and stays on the machine ([magpie-picker results](https://github.com/LHCWN/magpie-picker#results), read
+on 29 November 2026). It needs about 460 MB of disk, 1.2 to 1.8 GB of RAM depending on the system, and no GPU.
+
+To add it, with [`uv`](https://docs.astral.sh/uv/) installed:
+
+```bash
+git clone https://github.com/LHCWN/magpie-picker.git
+cd magpie-picker
+uv sync
+uv run magpie-picker up
+```
+
+The first start downloads about 400 MB and then prints a `[guidance]` table. Paste it into `relaymind.toml` in
+place of the `[guidance]` table that is there, and restart the gateway. The gateway sends your skills and tools to
+magpie-picker with the first prompt, and it indexes them in the background, about half a minute per 100.
+
+Choose what fits your machine:
+
+| Selector | Needs | Choose it when |
+| --- | --- | --- |
+| Word match (the default) | Nothing | Prompts and skills are in one language and the skills differ clearly |
+| **magpie-picker** | About 460 MB of disk and up to 1.8 GB of RAM | You have many or similar skills, or prompts in another language, and nothing may leave the machine |
+| Keywords from a local model | llama.cpp and a 0.6 GB model | You want cross-language matching inside the gateway, with no second service |
+| A cheap external model as picker | An API key | An external model is acceptable and you want the best choice among similar skills |
+| Your own selector | A local HTTP service | You have your own algorithm: see [Connect your own algorithm](docs/guidance.md#connect-your-own-algorithm) |
 
 ## Supported OpenClaw releases
 
@@ -96,214 +164,82 @@ With a model double on Linux, the hint and the strict limit worked on 2026.10.5,
 and 2026.11.12. That is a functional check, not a qualification; the
 [record](docs/evidence/2026-11-29-guidance-host-range/README.md) has the script and the limits.
 
+## Technology
+
+| Layer | What it is built with |
+| --- | --- |
+| Gateway | Python 3.12+, FastAPI and uvicorn, bound to loopback only; httpx for outbound calls |
+| Contracts | JSON Schema for every request, answer and stored event; an OpenAI-compatible Chat Completions subset |
+| State | SQLite: versioned run state, trace events, approvals and recommendations |
+| OpenClaw plugins | The public OpenClaw plugin SDK: a guidance plugin in JavaScript and a provider plugin in TypeScript |
+| Local model (optional) | llama.cpp `llama-server` with Qwen3-0.6B in GGUF, pinned by hash |
+| External model (optional) | Any OpenAI-compatible endpoint; the key stays in an environment variable |
+| Selector (optional) | Any local HTTP service that speaks the published selection contract; magpie-picker is one |
+| Quality | pytest with model doubles, vitest for the plugins, ruff; CI on Linux, macOS and Windows |
+
+## Design decisions
+
+- **Local first.** The gateway listens only on loopback. A request handled locally makes no external call, and the
+  trace shows it.
+- **The selector proposes, the gateway admits.** A selector never executes anything or grants a permission. The
+  gateway passes on only what the host offered for this request.
+- **OpenClaw stays in charge.** Sessions, tools, permissions and approvals belong to OpenClaw. RelayMind adds a hint
+  and, if you ask, a limit.
+- **Fail open.** A slow or failed gateway, selector or model means no hint, never a blocked turn.
+- **Replaceable selection.** Selection is one published HTTP contract, so word match, a model, magpie-picker or
+  your own service are interchangeable and are compared with the same metrics.
+- **Bounded and recorded.** Every time, size and call limit is a named setting, and each run records the values it
+  used.
+- **Specification and evidence.** Behavior is defined in one [specification](docs/SPECIFICATION.md); tests come
+  before code; measured results are kept apart from examples, and a functional check is never called a
+  qualification.
+
+The [architecture guide](docs/ARCHITECTURE.md) maps these to the code.
+
 ## Other ways to use it
+
+<a id="use-relaymind-as-the-openclaw-model-provider"></a>
 
 | You want to… | Start here |
 | --- | --- |
-| Connect any OpenAI-compatible client | [Gateway quickstart](#install) |
+| Use RelayMind as the OpenClaw model provider | [Provider install guide](integrations/openclaw/README.md#install-guide) |
+| Use the recommendation panel in OpenClaw | [Panel guide](integrations/openclaw/README.md#native-recommendations-and-explicit-actions) · [简体中文](integrations/openclaw/README.zh-CN.md) |
+| Connect any OpenAI-compatible client | [Gateway quickstart](docs/gateway.md) |
+| Add an external model or change a limit | [Configure](#configure) |
 | Plug in your own recommendation algorithm | [Selector v2 guide](docs/ASSET_BENCHMARK.md#the-skilltool-v2-boundary) |
 | Compare selectors on the same catalog | [Source-backed benchmark](docs/SOURCE_BENCHMARK.md) |
 
 Recommendations and the managed gateway are distinct interfaces: a recommended asset does not become an executable
 gateway skill. See the [interface guide](docs/asset-selection.md#choose-the-right-interface).
 
-## Scope and evidence
-
-RelayMind is a single-user prototype with explicit catalog, context and execution
-limits. Its [recorded development benchmarks](docs/SOURCE_BENCHMARK.md#recorded-development-results)
-show the tested catalog sizes, misses and limitations. They do not establish
-unlimited scale or guarantee better answers, lower cost or lower latency.
-
-The gateway ships sandbox demo skills and tools. Its Chat Completions endpoint
-implements the [documented OpenAI-compatible subset](docs/SPECIFICATION.md#7-public-api-contract).
-Use the [roadmap](docs/ROADMAP.md) for current implementation and qualification
-status, and the [evidence record](docs/EVIDENCE.md) for measured results.
-
-## Install
-
-You need Python 3.12 or newer on macOS (Apple Silicon) or Windows
-(x86-64). No WSL or Docker.
-
-```bash
-git clone https://github.com/LHCWN/relaymind.git
-cd relaymind
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -e .
-```
-
-On Windows PowerShell, create the environment with `python -m venv .venv`
-and activate it with `.\.venv\Scripts\Activate.ps1`.
-
-Then install the local runtime (llama.cpp) and download the model
-(Qwen3-0.6B, about 0.6 GB) as described in
-[`models/README.md`](models/README.md). The local model is optional: a
-gateway with only an external model works too (see "Without a local
-model" below).
-
 ## Configure
 
-Copy [`relaymind.example.toml`](relaymind.example.toml) to
-`relaymind.toml`. The example works as it is for the local model and
-the demo skills. To add an external model, fill in the
-`[external_model]` table (base URL, model name, context limit) and put
-the API key in an environment variable, never in the file:
+<a id="without-a-local-model"></a><a id="loopback-http-selector"></a><a id="start"></a><a id="use"></a>
 
-macOS / Linux:
+The launch file is TOML and holds no credential. [`relaymind.openclaw.example.toml`](relaymind.openclaw.example.toml)
+is the short starter used above; [`relaymind.example.toml`](relaymind.example.toml) shows every setting.
 
-```bash
-export RELAYMIND_EXTERNAL_API_KEY="your-provider-key"
-```
+- **External model.** Fill in the `[external_model]` table (base URL, model name, context limit) and export the key
+  in the shell that starts the gateway: `export RELAYMIND_EXTERNAL_API_KEY="your-provider-key"`, or in PowerShell
+  `$env:RELAYMIND_EXTERNAL_API_KEY = "your-provider-key"`.
+- **Local model.** Add a `[local_model]` table and install the runtime as [`models/README.md`](models/README.md)
+  describes.
+- **Limits.** Time, model generations and tool calls have defaults in the `[budgets]` table.
 
-Windows PowerShell:
+The [gateway quickstart](docs/gateway.md) explains each of these, running without a local model, the loopback HTTP
+selector for managed runs, and how to call the gateway from an OpenAI client.
 
-```powershell
-$env:RELAYMIND_EXTERNAL_API_KEY = "your-provider-key"
-```
+## Scope and evidence
 
-The limits that bound each run (time, model generations, tool calls)
-have defaults. If the local model is slow on your machine, raise them in
-the `[budgets]` table; the example file shows the keys, and every run
-records the values it used.
+RelayMind is a single-user prototype with explicit catalog, context and execution limits. Its
+[recorded development benchmarks](docs/SOURCE_BENCHMARK.md#recorded-development-results) show the tested catalog
+sizes, misses and limitations. They do not establish unlimited scale or guarantee better answers, lower cost or
+lower latency. The numbers on this page are development measurements with their sources linked, not guarantees.
 
-Without an external model, a task that needs one ends with a clear
-`needs_external` error.
-
-### Without a local model
-
-Leave out the `[local_model]` table and fill in `[external_model]`. The
-gateway then picks the skill without a model call (the `example_match`
-selector), asks for a missing service name itself, waits for your
-approval before a change, and sends every generation to the external
-model. Only `auto` and `external_only` can be used. With a local model,
-the gateway also checks at startup whether it answers and whether it is
-fast enough for the `[budgets]` stage limit; when it is not, one printed
-line says so and `auto` uses the external model the same way. Set
-`detect = false` in a `[placement]` table to skip that check. Every setting is described in
-[`docs/SPECIFICATION.md`](docs/SPECIFICATION.md), section 14.1.
-
-### Loopback HTTP selector
-
-This is managed selection v1: it covers skills only and drives managed runs, not OpenClaw
-traffic. For skills and MCP tools, see [guidance](docs/guidance.md).
-[RM28](docs/SPECIFICATION.md#41-routing-and-local-autonomy) permits a selector running
-in another local process; [section 14.3](docs/SPECIFICATION.md#143-loopback-http-selector-contract-spec-040)
-of the specification holds the contract. Start the deterministic standard-library
-example in another terminal:
-
-```bash
-python scripts/example_selector.py --port 8051
-```
-
-Configure its exact identity in the launch file:
-
-```toml
-[selection]
-chain = [{ transport = "http", name = "example_keyword", version = "1", url = "http://127.0.0.1:8051/select" }, "example_match"]
-timeout_seconds = 2
-```
-
-The gateway sends one redacted [SelectionRequest](src/relaymind/selection/schemas/selection_request.v1.json)
-and validates the [SelectionResult](src/relaymind/selection/schemas/selection_result.v1.json).
-Only plain `http` loopback endpoints are accepted; credentials, query strings, redirects
-and environment proxies are excluded. Configuration needs no selector connection.
-Bump the configured version when selector behavior changes. The gateway admits
-proposals and retains its permission, identifier, tool and confirmation checks;
-a selector never executes a tool or grants permission (RM28).
-
-The keyword example has no model and makes no API calls. It demonstrates the
-transport without claiming useful selection accuracy. HTTP attempts and their
-nullable model-call self-reports are labeled separately in traces and evaluation;
-those reports never verify total external inference cost. The same production
-transport can be benchmarked with explicit `--selector-name example_keyword
---selector-version 1`; see [scripts/README.md](scripts/README.md). The
-[87-case keyword HTTP capture](docs/EVIDENCE.md#2026-10-24--m8-keyword-http-selector-apple-m1)
-records the actual scores, transport timings and limitations separately from the
-built-in selector evidence.
-
-## Start
-
-Start the local runtime as
-[`models/README.md`](models/README.md#start-the-runtime) shows, then
-the gateway:
-
-```bash
-relaymind serve --config relaymind.toml
-```
-
-The gateway checks the configuration first and stops with one clear
-message if something is wrong. Then it prints its address and a
-one-time token:
-
-```
-Serving on http://127.0.0.1:8080
-Application token: <token>
-```
-
-Keep the token in `RELAYMIND_TOKEN`; every request needs it.
-
-## Use
-
-For the Python example, install the client SDK separately:
-
-```bash
-python -m pip install openai
-```
-
-Use the model name `relaymind`, which means "route it for me":
-
-```python
-import os
-from openai import OpenAI
-
-client = OpenAI(base_url="http://127.0.0.1:8080/v1", api_key=os.environ["RELAYMIND_TOKEN"])
-reply = client.chat.completions.create(
-    model="relaymind",
-    messages=[{"role": "user", "content": "Is staging-api healthy right now?"}],
-)
-print(reply.choices[0].message.content)
-```
-
-Or with curl:
-
-```bash
-curl -s http://127.0.0.1:8080/v1/chat/completions \
-  -H "Authorization: Bearer $RELAYMIND_TOKEN" -H "Content-Type: application/json" \
-  -d '{"model": "relaymind", "messages": [{"role": "user", "content": "Is staging-api healthy right now?"}]}'
-```
-
-- **Choose where it runs** with the header `X-RelayMind-Execution-Mode`:
-  `auto` (default), `local_only`, `external_only`, or `parallel_demo` (on the
-  managed `relaymind` alias when a parallel workflow is enabled in
-  configuration).
-- **Missing details** come back as a question; send a new request with
-  the answer.
-- **Changes** wait for approval in the trace UI; a "yes" in the chat
-  is not an approval.
-- **See every run** at `http://127.0.0.1:8080/ui` (enter the token).
-  The `X-RelayMind-Run-ID` response header names the run.
-- **Progress while a streamed request works.** By default the stream
-  starts when the run has finished. Set `early_headers = true` in the
-  `[performance]` table and a streamed request gets its headers at once,
-  with `X-RelayMind-Events-URL` naming the run's event stream (open it with
-  the same token to follow the run), then a keep-alive comment while it
-  works. No answer text is sent before the answer is ready.
-- **Verified live answers.** Set `answer_stream = "live"` in `[performance]`
-  to publish eligible managed answer statements as they pass the skill gate.
-  A late failure ends the stream without replacement text. Buffered remains
-  the default while provider corpus parity is pending; non-streamed chat and
-  client-owned calls stay buffered.
-- **Fewer round trips.** In the same `[performance]` table,
-  `calls_per_generation = "many"` lets the model ask for several read-only
-  tools in one step, and `prefetch = true` runs the read-only calls a skill
-  declares (when your request names the service) before the model starts.
-  Both are off by default; see `relaymind.example.toml` and
-  `skills/README.md`.
-- **Warm-up at startup.** The gateway prepares the local model before using it.
-  With recommendations enabled, lexical service can become available while
-  model warm-up continues; local inference readiness stays fenced until it
-  finishes. Configure warm-up and detection in `[placement]`; see the
-  [launcher reference](docs/SPECIFICATION.md#141-operator-launcher).
+The gateway ships sandbox demo skills and tools. Its Chat Completions endpoint implements the
+[documented OpenAI-compatible subset](docs/SPECIFICATION.md#7-public-api-contract). Use the
+[roadmap](docs/ROADMAP.md) for current implementation and qualification status, and the
+[evidence record](docs/EVIDENCE.md) for measured results.
 
 ## Documentation and contributing
 
@@ -313,6 +249,7 @@ curl -s http://127.0.0.1:8080/v1/chat/completions \
 | Current implementation and remaining gates | [Roadmap](docs/ROADMAP.md) |
 | Measured results and their limitations | [Evidence](docs/EVIDENCE.md) |
 | Code layout and ownership | [Architecture](docs/ARCHITECTURE.md) |
+| Running the gateway by itself | [Gateway quickstart](docs/gateway.md) |
 | Development setup and checks | [Contributing](CONTRIBUTING.md), [contributor rules](AGENTS.md) |
 | Manual and automated verification | [Testing](docs/TESTING.md) |
 
