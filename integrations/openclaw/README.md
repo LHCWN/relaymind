@@ -1438,7 +1438,7 @@ Add this optional object to the existing plugin configuration:
       "profileId":"actual-canonical-native-profile",
       "authenticatedUserId":"actual-authenticated-person@example.test",
       "agentId":"main","workspaceDir":"/absolute/native/workspace",
-      "userId":"customer","workspaceId":"local-library",
+      "userId":"local-user","workspaceId":"local-library",
       "actionTokenEnv":"RELAYMIND_ACTION_TOKEN"
     }],
     "skills":[]

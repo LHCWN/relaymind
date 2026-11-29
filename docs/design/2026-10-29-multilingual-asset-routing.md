@@ -6,9 +6,9 @@ fields, limits, states, errors and acceptance. This document explains the
 choices and qualification boundaries; it records no completed product feature
 or measured M10 quality, latency or cost gate.
 
-## Customer decisions and scope
+## Project decisions and scope
 
-The customer approved three interpretations on 29 October 2026:
+The project fixed three interpretations on 29 October 2026:
 
 - Consumption covers the whole host task, including added inference, retries,
   failures and user interactions, as well as the recommender's own resources.
@@ -21,7 +21,7 @@ The customer approved three interpretations on 29 October 2026:
 These replace the pending interpretations in issue #187's older planning
 snapshot. The single active scope, numeric parser/transport/scheduler limits,
 repetition rule and backoff policy are builder decisions frozen in 0.51,
-not additional customer agreements or measured improvements.
+not additional project agreements or measured improvements.
 
 M10 helps users find skills and independent MCP tools for Simplified Chinese,
 English and mixed-language tasks. It keeps selection replaceable, supports
@@ -105,7 +105,7 @@ unblock import/development; it does not alone prove automatic source refresh.
 The finite product source bounds in spec 14.5 are new builder limits. They do
 not retroactively change the #188 probe's 10 MiB-per-file/50 MiB capture bounds,
 qualify safe archive extraction, or authorize a bulk crawler. An alternative
-source or smaller cohort needs a separate customer/spec decision before freeze.
+source or smaller cohort needs a separate project/spec decision before freeze.
 
 ### Direct host actions: command ingress works, exact choice-to-use blocked
 
@@ -158,10 +158,10 @@ RelayMind provider/gateway and deterministic model doubles on Linux x86-64.
 | Atomic session/requester/turn/revision/currentness | Unsupported by qualified composition. Schema-hook session/turn/revision absent, availability unknown. Separate hook ordering is not atomic binding. |
 
 Fixture uses coding profile, `tools.toolSearch=false` and an explicit disposable
-plugin conversation grant. It is not a customer default or intact-native
+plugin conversation grant. It is not a product default or intact-native
 comparison. Random host/gateway/environment credentials were guarded/scanned;
 HTTP header coverage is synthetic only. HTTP/OAuth transport, live models,
-customer completion, macOS/native Windows and human approval are not_run.
+end-user completion, macOS/native Windows and human approval are not_run.
 
 HOST-MCP-BINDING and HOST-MCP-CURRENTNESS remain blocked: an authorized supported
 route must provide an immutable session/requester/turn/server/tool/schema/policy
@@ -314,4 +314,4 @@ annotation instructions; operator first-import/degraded/refresh/recovery guides;
 privacy storage/retention/inspection/reset limits; manual host installation and
 bilingual command/skill/MCP walkthroughs. Component paths and runnable commands
 must be marked planned until implemented. Final guides and evidence record
-cannot describe blocked customer walkthroughs as completed.
+cannot describe blocked end-user walkthroughs as completed.

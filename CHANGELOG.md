@@ -316,7 +316,7 @@ pre-release development.
   Linux CPU identities; other artifacts, actual cross-platform native controls
   and final acceptance remain separate.
 
-- Customer recommendation guides (#207; RM34–RM44/AC25–AC37): English and
+- Operator recommendation guides (#207; RM34–RM44/AC25–AC37): English and
   Chinese entry/navigation, v1/v2 migration, current HTTP index preparation,
   source JSON and formal JSON/Markdown workflows, explicit choice receipts and
   source/privacy/recovery boundaries. Installed M10 host walkthrough acceptance
@@ -2130,6 +2130,11 @@ pre-release development.
 
 ### Changed
 
+- Documentation wording: the active documents and the dated design records describe project requirements, goals
+  and the operator, and no longer name a requesting party. The recommendation walkthrough's sample store folder is
+  `/var/tmp/relaymind-demo` and its sample user is `local-user`; the `TESTING.md` section is "Recommendation
+  workflow checks". Two recorded files under `docs/evidence/` have a private scratch folder and checkout folder
+  replaced by `<scratch>` and `<checkout>`; no measured value changes. No behavior or specification change.
 - Correct the guidance documents: the plugin API gives an ordinary plugin no tool list, which is not a rule about
   official plugins. Lead the README and the repository description with OpenClaw.
 
@@ -2169,7 +2174,7 @@ pre-release development.
   on host, adaptation and platform records (a platform report resolves the same
   frozen corpus) and is null on walkthrough and host_operation records; under
   `owner_machine` the tuner exclusion is waived for the owner custodian only.
-  "Customer" wording about who runs trials becomes owner/operator. No metric,
+  Wording about who runs trials becomes owner/operator. No metric,
   threshold or budget changes. Amended before release (#268; RM34/AC25;
   sections 4.6, 4.6.1, 14.5): each ordinary local SKILL.md candidate is
   admitted or rejected on its own. A rejected file records one
@@ -2725,6 +2730,8 @@ pre-release development.
 
 ### Removed
 
+- `docs/superpowers/plans/2026-11-02-m10-closure.md`, a dated working plan that the specification and the roadmap
+  replaced, and its `.gitignore` line. Nothing linked to it.
 - The demo UI trace no longer shows the "Workflow steps" section, a placeholder
   for the retired YAML workflow runner that only said "not recorded" (#173;
   RM23, AC14; spec 0.47 retired RM30). The fixed parallel demo's workflow

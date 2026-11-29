@@ -1,7 +1,7 @@
 # Design rationale: phase 2 (spec 0.31)
 
 Date: 2026-10-23. This document records why spec 0.31 is shaped as it
-is: the customer feedback it answers, the evidence it rests on, the
+is: the feedback it answers, the evidence it rests on, the
 options weighed, and what the reviews removed. It is not normative and
 holds no rule, number, or plan of its own:
 
@@ -19,10 +19,10 @@ holds no rule, number, or plan of its own:
    is fast.
 2. Some PCs cannot run a local model at all, and RelayMind required
    one.
-3. Customers want workflows, usually in YAML, selected by intent and
+3. The project needs workflows, usually in YAML, selected by intent and
    using local and external models where each is available.
-4. Customers want to replace the skill, tool, and workflow selection
-   with their own system.
+4. The skill, tool, and workflow selection must be replaceable by an
+   operator's own system.
 
 Purpose, restated: the best use of an external language model from a
 PC with limited resources. Waiting time to the first useful response

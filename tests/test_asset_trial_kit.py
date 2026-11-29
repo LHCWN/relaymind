@@ -1,4 +1,4 @@
-"""Early installed-skill trial kit for the customer's Apple M1 8 GiB machine (#234).
+"""Early installed-skill trial kit for the target Apple M1 8 GiB machine (#234).
 
 Spec 0.65 section 12.6.5 (RM39, RM44; AC30, AC36). The kit checks the target
 machine, the pinned OpenClaw host and the packaged plugin release checksum,

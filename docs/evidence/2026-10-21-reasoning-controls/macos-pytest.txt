@@ -1,6 +1,6 @@
 ============================= test session starts ==============================
 platform darwin -- Python 3.14.7, pytest-9.1.1, pluggy-1.7.0
-rootdir: /Users/dmitrykudryavtsev/.codex/worktrees/4c59/relaymind
+rootdir: <checkout>/relaymind
 configfile: pyproject.toml
 plugins: anyio-4.15.1
 collected 3 items
