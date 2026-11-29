@@ -4406,17 +4406,19 @@ were used. The prompt was "merge two pdf files", with three workspace skills bes
 
 | Plugin declares | Host release | Hint in the prompt | Strict limit refused a skill that was not selected |
 | --- | --- | --- | --- |
-| `>=2026.10.7 <2027.0.0-0` | 2026.10.7 (qualified) | yes | yes |
-| `>=2026.10.7 <2027.0.0-0` | 2026.10.34 | yes | yes |
-| `>=2026.10.7 <2027.0.0-0` | 2026.11.12 | yes | yes |
+| `>=2026.10.5 <2027.0.0-0` | 2026.10.5 | yes | yes |
+| `>=2026.10.5 <2027.0.0-0` | 2026.10.6 | yes | yes |
+| `>=2026.10.5 <2027.0.0-0` | 2026.10.7 (qualified) | yes | yes |
+| `>=2026.10.5 <2027.0.0-0` | 2026.10.34 | yes | yes |
+| `>=2026.10.5 <2027.0.0-0` | 2026.11.12 | yes | yes |
 | `2026.10.7`, as before spec 0.76 | 2026.11.12 | no | no |
 
 In the last row the host skipped the plugin, so the model had no skill list, no hint and no limit.
-`relaymind openclaw guidance` also ran once against 2026.10.34 and once against 2026.11.12 in an empty host home:
-both printed the one "unqualified" line and ended with the plugin loaded and no diagnostics.
+`relaymind openclaw guidance` also ran once against each of 2026.10.5, 2026.10.6, 2026.10.34 and 2026.11.12 in an
+empty host home: each printed the one "unqualified" line and ended with the plugin loaded and no diagnostics.
 
 The same check on 13 earlier 2026 releases, with a scratch copy of the plugin that declared the whole year, shows
-why the range does not start earlier: 2026.10.5 and 2026.10.6 work; 2026.10.1 to 2026.10.4 run the turn with no
+why the range starts at 2026.10.5: 2026.10.5 and 2026.10.6 work; 2026.10.1 to 2026.10.4 run the turn with no
 hint and no limit, and report no fault, because the session's skill snapshot there holds no file paths and plugin
 hooks do not run under `openclaw agent exec`; 2026.8.35 to 2026.9.37 have no `skills_read` or `skills_search`; and on
 2026.2.26 to 2026.7.35 the host turn fails before any model request.

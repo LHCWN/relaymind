@@ -853,12 +853,17 @@ def test_a_host_release_the_plugin_does_not_declare_changes_nothing(
 REAL_GUIDANCE_PLUGIN = openclaw_setup.GUIDANCE_PLUGIN_DIR
 
 
-def test_the_guidance_plugin_declares_the_same_range_as_the_provider_plugin():
-    """Spec 0.76: one declared range for both plugins; the build stays on the qualified release."""
+def test_the_guidance_plugin_declares_its_own_range_from_the_first_release_that_works():
+    """Spec 0.76: from 2026.10.5 to the end of the year; the build pin stays qualified."""
     package = json.loads((REAL_GUIDANCE_PLUGIN / "package.json").read_text("utf-8"))
     compat, build = package["openclaw"]["compat"], package["openclaw"]["build"]
-    assert compat["pluginApi"] == openclaw_setup.DECLARED_RANGE
-    assert compat["minGatewayVersion"] == openclaw_setup.QUALIFIED_RELEASE_TEXT
+    assert openclaw_setup.GUIDANCE_FIRST_RELEASE == (2026, 10, 5)
+    assert openclaw_setup.GUIDANCE_DECLARED_RANGE == ">=2026.10.5 <2027.0.0-0"
+    assert compat["pluginApi"] == openclaw_setup.GUIDANCE_DECLARED_RANGE
+    assert compat["minGatewayVersion"] == openclaw_setup.GUIDANCE_FIRST_RELEASE_TEXT
+    # The guidance range starts earlier than the provider plugin's, and ends with it.
+    assert openclaw_setup.GUIDANCE_FIRST_RELEASE < openclaw_setup.QUALIFIED_RELEASE
+    assert openclaw_setup.DECLARED_RANGE.split()[1] == compat["pluginApi"].split()[1]
     assert build["openclawVersion"] == openclaw_setup.QUALIFIED_RELEASE_TEXT
     assert build["pluginSdkVersion"] == openclaw_setup.QUALIFIED_RELEASE_TEXT
 
@@ -869,11 +874,13 @@ def test_the_qualified_release_sets_up_guidance_without_a_note(host):
     assert "unqualified" not in out.text.lower()
 
 
-@pytest.mark.parametrize("version", ["2026.10.8", "2026.10.34", "2026.11.12", "2026.12.31"])
-def test_a_later_release_in_range_sets_up_guidance_and_is_called_unqualified(
+@pytest.mark.parametrize(
+    "version", ["2026.10.5", "2026.10.6", "2026.10.8", "2026.10.34", "2026.11.12", "2026.12.31"]
+)
+def test_another_release_in_range_sets_up_guidance_and_is_called_unqualified(
     host, monkeypatch, version
 ):
-    """Spec 0.76: the real plugin installs on a later 2026 release, and the helper says so once."""
+    """Spec 0.76: the real plugin installs on another release in its range, with one note."""
     monkeypatch.setenv("STUB_VERSION", version)
     out = Out()
     assert run(host, REAL_GUIDANCE_PLUGIN, out) == 0
@@ -883,10 +890,11 @@ def test_a_later_release_in_range_sets_up_guidance_and_is_called_unqualified(
 
 
 @pytest.mark.parametrize(
-    "version", ["2026.10.6", "2026.9.30", "2026.10.7-beta.1", "2027.0.0", "2027.0.0-beta.1"]
+    "version",
+    ["2026.10.4", "2026.10.1", "2026.9.37", "2026.10.5-beta.1", "2027.0.0", "2027.0.0-beta.1"],
 )
 def test_a_release_outside_the_guidance_range_changes_nothing(host, monkeypatch, version):
-    """Spec 0.76: an earlier release and the next year are refused before any host change."""
+    """Spec 0.76: a release before 2026.10.5 and the next year are refused before any change."""
     monkeypatch.setenv("STUB_VERSION", version)
     out = Out()
     assert run(host, REAL_GUIDANCE_PLUGIN, out) == 2
@@ -1222,8 +1230,9 @@ def test_the_spec_defines_the_guidance_plugins_declared_range():
     text = (root / "docs/SPECIFICATION.md").read_text("utf-8")
     start = "**Declared host range (spec 0.76).**"
     (paragraph,) = [p for p in text.split("\n\n") if p.startswith(start)]
-    assert openclaw_setup.DECLARED_RANGE in paragraph
+    assert openclaw_setup.GUIDANCE_DECLARED_RANGE in paragraph
     assert "Loading is not qualification" in paragraph
+    assert "source.filePath" in paragraph
 
 
 @pytest.mark.parametrize(
@@ -1237,6 +1246,16 @@ def test_the_spec_defines_the_guidance_plugins_declared_range():
 def test_the_guidance_guides_state_the_declared_range_and_the_one_qualified_release(name):
     root = Path(__file__).resolve().parent.parent
     text = (root / name).read_text("utf-8")
-    assert openclaw_setup.DECLARED_RANGE in text
+    assert openclaw_setup.GUIDANCE_DECLARED_RANGE in text
     assert openclaw_setup.QUALIFIED_RELEASE_TEXT in text
     assert "refuses any other release" not in text and "拒绝其他版本" not in text
+
+
+def test_the_readme_says_which_openclaw_releases_each_plugin_takes():
+    """Spec 0.70 and 0.76: one table with both ranges, the qualified release and the reason."""
+    text = (Path(__file__).resolve().parent.parent / "README.md").read_text("utf-8")
+    (section,) = [s for s in text.split("\n## ") if s.startswith("Supported OpenClaw releases")]
+    assert openclaw_setup.GUIDANCE_DECLARED_RANGE in section
+    assert openclaw_setup.DECLARED_RANGE in section
+    assert openclaw_setup.QUALIFIED_RELEASE_TEXT in section
+    assert "source.filePath" in section and "skills_read" in section

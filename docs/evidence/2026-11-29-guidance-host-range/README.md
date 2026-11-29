@@ -7,7 +7,7 @@ qualification, and it does not make any release other than 2026.10.7 qualified o
 
 - Linux x86-64, Node 24.22.1. One machine, one run per cell.
 - The real OpenClaw host of each release from npm, in its own home and state folder.
-- The real `relaymind-guidance` plugin from this change, loaded from its folder.
+- The real `relaymind-guidance` plugin from this change, declaring `>=2026.10.5 <2027.0.0-0`, loaded from its folder.
 - A real RelayMind gateway with word-match guidance (`keywords = "none"`, `picker = "none"`) and a placeholder
   `[external_model]` that was never called.
 - A model double on loopback in place of the model. It records each request and answers by script. No external
@@ -28,26 +28,29 @@ Two scenarios per cell:
 
 | Plugin declares | Host release | Hint in the prompt | Hint names `pdf-merge` | Host's own skill list in the prompt | Strict limit refused the call |
 | --- | --- | --- | --- | --- | --- |
-| `>=2026.10.7 <2027.0.0-0` | 2026.10.7 (qualified) | yes | yes | no | yes |
-| `>=2026.10.7 <2027.0.0-0` | 2026.10.34 | yes | yes | no | yes |
-| `>=2026.10.7 <2027.0.0-0` | 2026.11.12 | yes | yes | no | yes |
+| `>=2026.10.5 <2027.0.0-0` | 2026.10.5 | yes | yes | no | yes |
+| `>=2026.10.5 <2027.0.0-0` | 2026.10.6 | yes | yes | no | yes |
+| `>=2026.10.5 <2027.0.0-0` | 2026.10.7 (qualified) | yes | yes | no | yes |
+| `>=2026.10.5 <2027.0.0-0` | 2026.10.34 | yes | yes | no | yes |
+| `>=2026.10.5 <2027.0.0-0` | 2026.11.12 | yes | yes | no | yes |
 | `2026.10.7` (before this change) | 2026.11.12 | **no** | no | no | **no** |
 
 The last row is the fault this change removes: the host skipped a plugin that declared one exact release, so the
 model had no skill list, no hint and no limit, and the call for the skill that was not selected went through.
 
-In the three rows with the range, the refusal read: "RelayMind limit: skill weather-report is not selected for
+In the five rows with a range, the refusal read: "RelayMind limit: skill weather-report is not selected for
 this request. Selected for this request: pdf-merge, notion, skill-creator." The two other names are bundled host
 skills that word match also found.
 
-`relaymind openclaw guidance` also ran once against 2026.10.34 and once against 2026.11.12, each in an empty
-host home. Both runs printed the one "unqualified" line, ended with "The guidance plugin is installed and
+`relaymind openclaw guidance` also ran once against each of 2026.10.5, 2026.10.6, 2026.10.34 and 2026.11.12, each
+in an empty host home. All four runs printed the one "unqualified" line, ended with "The guidance plugin is installed and
 loaded", and `plugins inspect relaymind-guidance --runtime --json` showed `status: loaded`, enabled, and no
 diagnostics.
 
 ## Why the range does not start earlier
 
-The same two scenarios ran on 13 earlier 2026 releases, with a scratch copy of the plugin that declared
+The range starts at 2026.10.5 because that is the first release on which the plugin can work. To find it, the same
+two scenarios ran on 13 releases before 2026.10.7, with a scratch copy of the plugin that declared
 `>=2026.1.0 <2027.0.0-0` so that the host would load it. That copy is not shipped.
 
 | Host release | What happened |
@@ -59,8 +62,9 @@ The same two scenarios ran on 13 earlier 2026 releases, with a scratch copy of t
 
 So a lower bound before 2026.10.5 would let the host load a plugin that does nothing, on a host whose skill list
 the setup has emptied: the model would get no list and no hint, with no error. Refusing such a release before any
-change is the safe behavior. 2026.10.5 and 2026.10.6 work in this check; the declared range still starts at
-2026.10.7, the one release the plugin is built and tested on and the provider plugin's lower bound.
+change is the safe behavior. 2026.10.5 and 2026.10.6 work, so the declared range starts at 2026.10.5. The plugin is
+still built and tested on 2026.10.7 only, and the provider plugin's range still starts there: it was not run on an
+earlier release.
 
 ### What is missing before 2026.10.5
 
@@ -84,7 +88,7 @@ is new plugin code and not a wider declaration. On 2026.8.35 to 2026.9.37 the ho
 
 ## What this does not show
 
-- Any release other than the three above, and any platform other than Linux x86-64.
+- Any release other than those named above, and any platform other than Linux x86-64.
 - A real model: whether a model follows the hint was not measured here.
 - MCP tools (`toolsFile`), selector sync, selector feedback, and a session longer than one prompt.
 - The plugin's tests (`integrations/openclaw/test/guidance-plugin.test.ts`) against a later release: they run
