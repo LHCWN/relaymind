@@ -220,8 +220,13 @@ def main():
             host_exit=done.returncode,
             model_requests=len(double.requests),
             tool_result=(tool_results[-1][:400] if tool_results else None),
-            refused=any("pdf-merge" in t and "weather-report" in t for t in tool_results)
-            or any("not selected" in t.lower() or "only" in t.lower() for t in tool_results),
+            # The plugin's own refusal line, naming the refused skill and the selected one.
+            refused=any(
+                t.startswith("RelayMind limit:")
+                and "skill weather-report is not selected" in t
+                and "pdf-merge" in t
+                for t in tool_results
+            ),
         )
     finally:
         gateway.terminate()
