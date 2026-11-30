@@ -186,6 +186,8 @@ _GENERATOR_ANCHORS = {
             ("bce29a33637ef40030f8c4157559c75d55f0c67a242e0b23bbce6f087de4eb13", 2501),
             # Reviewed test guardrails: pytest-timeout, strict markers, and the slow tier.
             ("a6c6e226b08863f1e54ecb2f896fb34131ad050575d73e08582492419df112dd", 2916),
+            # Reviewed combined pyproject with the optional coverage extra (#319) and this branch.
+            ("0ff48d1fd0c7259acc29282c60d9e1c7c1a25db04454920c72c1f68bb184c382", 3231),
         }
     ),
     "scripts/asset_selection_benchmark.py": frozenset(
