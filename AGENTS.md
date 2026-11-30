@@ -93,7 +93,7 @@ See spec section 3 for the full component contract.
 5. Run checks proportional to the change before committing:
 
 ```bash
-pytest tests/test_<name>.py  # the files that cover the change
+pytest tests/test_documentation_links.py  # Example. Substitute the test files that cover your change.
 ruff check .
 ruff format --check .
 ```
