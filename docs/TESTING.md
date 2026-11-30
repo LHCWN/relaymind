@@ -44,8 +44,10 @@ runs every scenario.
 
 The timeout uses the thread method, so qualification tests that set their own
 SIGALRM deadlines keep that signal. Mark a test `slow` when its `--durations`
-entry is 10 seconds or more in the CI check run, and remove the marker when it
-drops below. The fast local subset leaves those tests out.
+entry is 12 seconds or more in the `check (ubuntu-latest)` job, and remove the
+marker when the test drops below 10 seconds; the gap keeps a run near the line
+from churning the marker. The Windows job runs the same tests slower, so the
+Ubuntu job is the reference. The fast local subset leaves those tests out.
 
 ### Parallel tests in CI
 

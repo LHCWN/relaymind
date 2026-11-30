@@ -63,7 +63,7 @@ timeout = 900
 timeout_method = "thread"
 markers = [
     "live: needs a local llama-server process and the pinned model artifact",
-    "slow: takes 10 seconds or more in the CI check run; left out of the fast local subset",
+    "slow: takes 12 seconds or more in the check (ubuntu-latest) --durations report; left out of the fast local subset",
 ]
 
 [tool.ruff]

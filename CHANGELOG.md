@@ -2197,10 +2197,10 @@ pre-release development.
   replaced by `<scratch>` and `<checkout>`; no measured value changes. No behavior or specification change.
 - Test guardrails: the default per-test limit is 900 seconds (live acceptance
   uses 3600), unknown pytest markers fail collection, the default output lists
-  skipped tests and their reasons, and tests at or above 10 seconds in the CI
-  `--durations` report carry a `slow` marker for the fast local subset. A
-  serial run still ends the whole pytest process on timeout, and
-  `docs/TESTING.md` now says what each mode shows. The live-smoke proxy test no
+  skipped tests and their reasons, and tests at or above 12 seconds in the
+  `check (ubuntu-latest)` `--durations` report carry a `slow` marker for the
+  fast local subset. In a serial run a timeout ends the whole pytest process;
+  `docs/TESTING.md` says what each mode shows. The live-smoke proxy test no
   longer skips when `llama-server` is absent, because it mocks the process and
   never starts a runtime.
 - Correct the guidance documents: the plugin API gives an ordinary plugin no tool list, which is not a rule about
