@@ -1,13 +1,21 @@
-"""Optional coverage configuration stays opt-in (docs/TESTING.md)."""
+"""Optional coverage configuration stays opt-in (RM03; RM16; docs/TESTING.md).
+
+Coverage is a diagnostic: it must not enter the default execution budget, a CI
+gate or the runtime dependencies.
+"""
 
 import tomllib
 from pathlib import Path
+
+from packaging.requirements import Requirement
+from packaging.utils import canonicalize_name
 
 REPO = Path(__file__).resolve().parent.parent
 PYPROJECT = REPO / "pyproject.toml"
 
 COVERAGE_EXTRA = "coverage"
-COVERAGE_TOOL = "pytest-cov"
+COVERAGE_TOOL = canonicalize_name("pytest-cov")
+COVERAGE_PACKAGES = {canonicalize_name("coverage"), COVERAGE_TOOL}
 
 
 def _project():
@@ -15,7 +23,7 @@ def _project():
 
 
 def _requirement_name(requirement):
-    return requirement.split(">=")[0].split("==")[0].strip()
+    return canonicalize_name(Requirement(requirement).name)
 
 
 def test_coverage_tool_is_an_optional_extra_not_a_dev_dependency():
@@ -24,8 +32,14 @@ def test_coverage_tool_is_an_optional_extra_not_a_dev_dependency():
         _requirement_name(requirement) == COVERAGE_TOOL for requirement in extras[COVERAGE_EXTRA]
     )
     assert not any(
-        _requirement_name(requirement) in {"coverage", COVERAGE_TOOL}
-        for requirement in extras["dev"]
+        _requirement_name(requirement) in COVERAGE_PACKAGES for requirement in extras["dev"]
+    )
+
+
+def test_coverage_tools_are_not_runtime_dependencies():
+    dependencies = _project()["project"]["dependencies"]
+    assert not any(
+        _requirement_name(requirement) in COVERAGE_PACKAGES for requirement in dependencies
     )
 
 

@@ -80,7 +80,6 @@ skip_covered = true
 exclude_also = [
     "if TYPE_CHECKING:",
     "raise NotImplementedError",
-    "pragma: no cover",
 ]
 
 [tool.coverage.html]

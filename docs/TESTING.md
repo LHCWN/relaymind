@@ -56,18 +56,23 @@ Coverage is a diagnostic, not a quality gate. It is not part of the default
 `fail_under` threshold. Use it to find unexecuted modules and branches, not as
 a merge condition.
 
+`uv sync` makes the environment match exactly the extras named, so name both
+extras or the dev tools are removed. The pip form is
+`pip install -e ".[dev,coverage]"`.
+
 ```bash
-uv sync --extra coverage
-uv run --extra coverage pytest -n auto --dist loadfile \
-  --cov=relaymind --cov-branch \
+uv sync --extra dev --extra coverage
+uv run --extra dev --extra coverage pytest -n auto --dist loadfile \
+  --cov --cov-branch \
   --cov-report=term-missing:skip-covered \
   --cov-report=html
 ```
 
-For one file or package, narrow the source:
+For one file or package, narrow the source. The plain `--cov` uses the
+configured `source`; this replaces it for the targeted run:
 
 ```bash
-uv run --extra coverage pytest tests/test_x.py \
+uv run --extra dev --extra coverage pytest tests/test_x.py \
   --cov=relaymind.x --cov-branch \
   --cov-report=term-missing
 ```
