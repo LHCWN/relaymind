@@ -185,7 +185,7 @@ _GENERATOR_ANCHORS = {
             # Reviewed CI change: adds only the pytest-xdist dev dependency (#244).
             ("bce29a33637ef40030f8c4157559c75d55f0c67a242e0b23bbce6f087de4eb13", 2501),
             # Reviewed test guardrails: pytest-timeout, strict markers, and the slow tier.
-            ("1a64fd3ba860eef0af8641c167a06109b4220a29be0297330c6e85e981cedcd8", 2889),
+            ("a6c6e226b08863f1e54ecb2f896fb34131ad050575d73e08582492419df112dd", 2916),
         }
     ),
     "scripts/asset_selection_benchmark.py": frozenset(

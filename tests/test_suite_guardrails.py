@@ -1,8 +1,8 @@
 """Test-suite guardrails (RM16; docs/TESTING.md): bounded tests and visible skips.
 
-The project runs the deterministic suite in CI and locally while AI agents edit
-it. A test timeout, registered markers, and a skip summary keep that run a
-useful signal instead of an unbounded or silently smaller one.
+The project runs the deterministic suite in CI and locally on every change. A
+test timeout, registered markers, and a skip summary keep that run a useful
+signal instead of an unbounded or silently smaller one.
 """
 
 

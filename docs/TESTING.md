@@ -28,17 +28,24 @@ issue-specific notes below retain their original scope.
 
 ```bash
 pytest                                  # deterministic suite (model doubles, runs in CI)
-pytest -m "not live and not slow"       # fast local subset (slow-marked tests left out)
+pytest -n auto --dist loadfile -m "not live and not slow"  # fast local subset
 pytest -m live                          # live tests against a local llama-server
 ruff check .
 ruff format --check .
 ```
 
 `pytest` prints skipped tests and their reasons by default. Each test has a
-900-second limit; a hung test fails instead of holding a worker. The timeout
-uses the thread method, so qualification tests that set their own SIGALRM
-deadlines keep that signal. The live acceptance harness sets its own longer
-limit, because one test runs every scenario.
+900-second limit. With `-n`, a timed-out test is reported as a crashed worker
+and the rest of the run continues. Without `-n`, the thread method cannot
+interrupt the main thread: pytest dumps the stacks, exits with status 1, prints
+no summary, and the remaining tests never run. Teardown does not run in either
+mode. The live acceptance harness sets its own longer limit, because one test
+runs every scenario.
+
+The timeout uses the thread method, so qualification tests that set their own
+SIGALRM deadlines keep that signal. Mark a test `slow` when its `--durations`
+entry is 10 seconds or more in the CI check run, and remove the marker when it
+drops below. The fast local subset leaves those tests out.
 
 ### Parallel tests in CI
 
