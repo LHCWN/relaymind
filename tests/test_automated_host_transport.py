@@ -142,6 +142,7 @@ def test_original_capture_is_private_and_excludes_credentials(transport, upstrea
     assert len(calls) == 1
 
 
+@pytest.mark.slow
 def test_deadline_kills_worker_despite_continuously_arriving_bytes(
     transport, upstream, tmp_path, monkeypatch
 ):
@@ -206,6 +207,7 @@ def test_response_cap_and_read_only_get(transport, upstream, tmp_path):
     assert len((Path(result["capture_path"]) / "response.bin").read_bytes()) <= 100
 
 
+@pytest.mark.slow
 def test_gate_preserves_unknown_charge_and_never_replays(transport, upstream, started_gate):
     url, calls = upstream
     gate, endpoint = started_gate(url + "/slow", timeout=STREAM_DEADLINE)
