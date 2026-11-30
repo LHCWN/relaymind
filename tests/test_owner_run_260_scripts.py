@@ -484,6 +484,7 @@ class Upstream:
 
 
 def post(url: str, body: dict) -> tuple[int, dict | str]:
+    """One POST to the loopback gate; an ambient proxy never applies."""
     import urllib.error
     import urllib.request
 
@@ -492,8 +493,9 @@ def post(url: str, body: dict) -> tuple[int, dict | str]:
         data=json.dumps(body).encode("utf-8"),
         headers={"Content-Type": "application/json", "Authorization": "Bearer test-key"},
     )
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
-        with urllib.request.urlopen(request, timeout=10) as response:
+        with opener.open(request, timeout=10) as response:
             raw = response.read().decode("utf-8")
             status = response.status
     except urllib.error.HTTPError as error:

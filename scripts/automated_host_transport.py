@@ -24,6 +24,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT / "src") not in sys.path:
+    sys.path.insert(0, str(ROOT / "src"))
+
+from relaymind.adapters.local_http import is_loopback_url  # noqa: E402
+
 MAX_REQUEST_BYTES = 16 * 1024 * 1024
 MAX_RESPONSE_BYTES = 8 * 1024 * 1024
 
@@ -77,7 +83,10 @@ def _worker_request(command: dict) -> None:
     fd = os.open(command["response_path"], os.O_WRONLY)
     with os.fdopen(fd, "wb", buffering=0) as capture:
         try:
-            opener = urllib.request.build_opener(NoRedirect())
+            handlers = [NoRedirect()]
+            if is_loopback_url(command["url"]):
+                handlers.insert(0, urllib.request.ProxyHandler({}))
+            opener = urllib.request.build_opener(*handlers)
             try:
                 response = opener.open(request, timeout=command["timeout"])
             except urllib.error.HTTPError as error:

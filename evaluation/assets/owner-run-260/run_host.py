@@ -73,6 +73,7 @@ import live_acceptance  # noqa: E402
 import openclaw_install_check as install_check  # noqa: E402
 from harness import read  # noqa: E402
 
+from relaymind.adapters.local_http import is_loopback_url  # noqa: E402
 from relaymind.canonical import canonical_digest, canonical_json  # noqa: E402
 from relaymind.evaluation.asset_host_runner import (  # noqa: E402
     ExecutorFailed,
@@ -411,9 +412,13 @@ class RequestGate:
                     gate.upstream + suffix, data=payload, headers=headers, method="POST"
                 )
                 chunks = []
+                handlers = (
+                    [urllib.request.ProxyHandler({})] if is_loopback_url(gate.upstream) else []
+                )
+                opener = urllib.request.build_opener(*handlers)
                 try:
                     try:
-                        response = urllib.request.urlopen(request, timeout=gate.timeout)
+                        response = opener.open(request, timeout=gate.timeout)
                     except urllib.error.HTTPError as error:
                         response = error
                     with response:
