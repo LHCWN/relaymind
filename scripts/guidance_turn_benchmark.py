@@ -51,6 +51,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT / "src") not in sys.path:
+    sys.path.insert(0, str(ROOT / "src"))
+
+from relaymind.adapters.local_http import is_loopback_url  # noqa: E402
+
 PLUGIN = ROOT / "integrations/openclaw/guidance-plugin"
 
 
@@ -536,6 +541,7 @@ class Recorder:
                         headers={"Authorization": f"Bearer {api_key}"},
                         json=request,
                         timeout=120,
+                        trust_env=not is_loopback_url(base_url),
                     ) as response:
                         status = response.status_code
                         if status != 200:  # The host sees the provider's own error.

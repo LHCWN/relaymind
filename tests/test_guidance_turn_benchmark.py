@@ -1086,6 +1086,31 @@ def test_the_recorder_assembles_a_streamed_answer(tmp_path):
         upstream.server_close()
 
 
+def test_the_recorder_bypasses_the_proxy_only_for_a_loopback_upstream(tmp_path, monkeypatch):
+    """RM01/RM18: the recorder skips an ambient proxy for a loopback provider only."""
+    import httpx
+
+    seen = []
+
+    def stream(*args, **kwargs):
+        seen.append(kwargs)
+        raise httpx.ConnectError("stop")
+
+    monkeypatch.setattr(httpx, "stream", stream)
+    for upstream, run in (
+        ("http://127.0.0.1:1/v1", "loopback"),
+        ("https://api.z.ai/v1", "external"),
+    ):
+        recorder = harness.Recorder(upstream, "key", tmp_path)
+        try:
+            assert _post(recorder.port, run).status_code == 502
+            assert recorder.wait_idle(run)
+        finally:
+            recorder.close()
+    assert seen[0]["trust_env"] is False
+    assert seen[1]["trust_env"] is True
+
+
 def test_the_recorder_marks_a_broken_stream(tmp_path):
     upstream = _sse_upstream(["data: {not json", 'data: {"error": {"message": "overloaded"}}'])
     try:

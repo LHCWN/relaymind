@@ -360,6 +360,50 @@ def test_worker_self_terminates_without_parent_timeout_enforcement(transport, up
             process.communicate()
 
 
+def test_worker_bypasses_the_proxy_only_for_a_loopback_upstream(transport, tmp_path, monkeypatch):
+    """RM01/RM18: an ambient proxy must not route a loopback upstream."""
+    seen = []
+
+    class Opener:
+        def open(self, request, timeout):
+            raise RuntimeError("stop")
+
+    def build_opener(*handlers):
+        seen.append(list(handlers))
+        return Opener()
+
+    monkeypatch.setattr(transport.urllib.request, "build_opener", build_opener)
+
+    def command(url, name):
+        return dict(
+            url=url,
+            body=None,
+            headers={},
+            method="GET",
+            timeout=1,
+            response_path=str(tmp_path / name),
+            max_response_bytes=1000,
+        )
+
+    targets = (
+        ("http://127.0.0.1:1/v1/chat/completions", "loopback.bin"),
+        ("https://api.z.ai/api/paas/v4", "external.bin"),
+    )
+    for url, name in targets:
+        with pytest.raises(RuntimeError, match="stop"):
+            transport._worker_request(command(url, name))
+    proxies = [
+        [
+            handler
+            for handler in handlers
+            if isinstance(handler, transport.urllib.request.ProxyHandler)
+        ]
+        for handlers in seen
+    ]
+    assert proxies[0] and proxies[0][0].proxies == {}
+    assert proxies[1] == []
+
+
 @pytest.mark.parametrize("suffix", ["", "/", "///"])
 def test_gate_normalizes_upstream_base_path(transport, upstream, started_gate, suffix):
     """RM16/RM44: a configured base path keeps exactly one endpoint separator."""

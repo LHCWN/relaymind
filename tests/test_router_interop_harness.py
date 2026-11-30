@@ -6,10 +6,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-import httpx
 import pytest
 import yaml
 
+from api_helpers import loopback_client
 from helpers import load_script_module
 from router_interop import (
     DIMENSIONS,
@@ -56,8 +56,11 @@ def test_the_embedding_double_is_deterministic_and_can_fail_on_purpose():
     assert EmbeddingDouble(seed="v2").vector("merge pdf files") != one.vector("merge pdf files")
     double = EmbeddingDouble(fail_marker="boom").start()
     try:
-        ok = httpx.post(double.url + "/v1/embeddings", json={"model": "m", "input": "fine"})
-        failed = httpx.post(double.url + "/v1/embeddings", json={"model": "m", "input": "a boom"})
+        with loopback_client() as client:
+            ok = client.post(double.url + "/v1/embeddings", json={"model": "m", "input": "fine"})
+            failed = client.post(
+                double.url + "/v1/embeddings", json={"model": "m", "input": "a boom"}
+            )
     finally:
         double.stop()
     assert ok.status_code == 200 and len(ok.json()["data"][0]["embedding"]) == DIMENSIONS

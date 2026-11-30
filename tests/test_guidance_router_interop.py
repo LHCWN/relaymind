@@ -34,6 +34,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from api_helpers import loopback_client
 from relaymind.api import guidance as guidance_api
 from relaymind.api.guidance import install_guidance_routes
 from relaymind.guidance import GuidanceSettings
@@ -278,7 +279,7 @@ def stack(checkout, revision, tmp_path) -> Iterator[Stack]:
     selector = HttpAssetSelector(name=ROUTER_NAME, version=ROUTER_VERSION, url=settings.url)
     install_guidance_routes(app, settings, selector=selector, sync=sync)
     try:
-        with TestClient(app) as http, httpx.Client(timeout=10) as client:
+        with TestClient(app) as http, loopback_client(timeout=10) as client:
             yield Stack(router, embedder, proxy, http, sync, clock, client, root)
     finally:
         proxy.stop()

@@ -17,7 +17,6 @@ import asyncio
 import json
 import threading
 
-import httpx
 import pytest
 
 from api_helpers import (
@@ -26,6 +25,7 @@ from api_helpers import (
     call,
     chat,
     chat_body,
+    loopback_client,
     make_app,
     sse_events,
     token_of,
@@ -618,7 +618,7 @@ def test_the_headers_reach_a_real_client_before_the_run_finishes(tmp_path):
     )
     app = make_app(gateway, native=FAST)
     with RunningServer(app) as server:
-        with httpx.Client(
+        with loopback_client(
             base_url=server.origin,
             headers={"Authorization": f"Bearer {token_of(app)}"},
             timeout=10,

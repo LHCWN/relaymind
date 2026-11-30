@@ -1921,11 +1921,14 @@ controls below; the old run does not qualify the new runtime.
 With the #57 and #167 fixes (RM01, RM18, RM19; spec section 6), `LlamaCppAdapter`,
 both automated startup health-poll paths, and the live acceptance and evaluation
 harness (`live_acceptance.py`, `run_corpus.py`, `latency_benchmark.py`) bypass
-environment and system proxies for `localhost` and IPv4/IPv6 loopback literals. These
-paths no longer require the session overrides above. Non-loopback endpoints and the
-external Chat Completions adapter retain normal proxy handling; process-wide proxy
-settings are unchanged. This policy applies to the Python clients, not the manual
-terminal commands below.
+environment and system proxies for `localhost` and IPv4/IPv6 loopback literals. The
+automated host transport worker (`scripts/automated_host_transport.py`), the
+owner-run `RequestGate` (`evaluation/assets/owner-run-260/run_host.py`), and the
+guidance benchmark `Recorder` (`scripts/guidance_turn_benchmark.py`) skip the proxy
+only when their upstream is loopback. These paths no longer require the session
+overrides above. Non-loopback endpoints and the external Chat Completions adapter
+retain normal proxy handling; process-wide proxy settings are unchanged. This policy
+applies to the Python clients, not the manual terminal commands below.
 
 `pytest tests/test_loopback_proxy.py` checks routing with controlled proxy
 discovery and transport doubles, without a real proxy or model. The #56

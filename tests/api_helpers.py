@@ -1,8 +1,9 @@
 """Helpers for the HTTP API tests: an app over a gateway double and an in-process client.
 
-The client calls the ASGI app directly (no socket), so every API test
-is deterministic. One real loopback socket test lives in
-``tests/test_openai_sdk.py``.
+The ``call`` client calls the ASGI app directly (no socket), so every API test
+is deterministic. A test that needs a real loopback socket uses
+``loopback_client`` or ``loopback_async_client``, so an ambient proxy never
+routes the request away from the test server.
 """
 
 import asyncio
@@ -17,6 +18,22 @@ from relaymind.api.app import create_app
 from relaymind.api.server import build_server
 
 RUN_ID_HEADER = "X-RelayMind-Run-ID"
+
+
+def loopback_client(base_url="", **options):
+    """A real HTTP client for a loopback test server; ambient proxy settings never apply."""
+    return httpx.Client(base_url=base_url, trust_env=False, **options)
+
+
+def loopback_async_client(base_url="", **options):
+    """The async counterpart of loopback_client, for a real loopback socket."""
+    return httpx.AsyncClient(base_url=base_url, trust_env=False, **options)
+
+
+def loopback_get(url, **options):
+    """One GET to a loopback test server; ambient proxy settings never apply."""
+    with loopback_client() as client:
+        return client.get(url, **options)
 
 
 def healthy_gateway(tmp_path, **options):
