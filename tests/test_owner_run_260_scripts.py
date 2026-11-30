@@ -570,6 +570,57 @@ def test_streamed_usage_is_read_from_the_event_stream(gated):
     assert gate.close_row()["charged"] == 77
 
 
+def test_the_gate_bypasses_the_proxy_only_for_a_loopback_upstream(gated, monkeypatch):
+    """RM01/RM18: the gate skips an ambient proxy for a loopback upstream only."""
+    seen = []
+
+    class Opener:
+        def open(self, request, timeout):
+            raise OSError("stop")
+
+    def build_opener(*handlers):
+        seen.append(list(handlers))
+        return Opener()
+
+    monkeypatch.setattr(run_host.urllib.request, "build_opener", build_opener)
+    import httpx
+
+    _, gate = gated()
+    gate.open_row("t-loopback", 20_000)
+    answer = httpx.post(
+        gate.url + "/chat/completions",
+        json=dict(model="m", messages=[]),
+        timeout=10,
+        trust_env=False,
+    )
+    assert answer.status_code == 502
+
+    external = run_host.RequestGate("https://api.z.ai/api/paas/v4", max_output=1_000)
+    external.start()
+    try:
+        external.open_row("t-external", 20_000)
+        answer = httpx.post(
+            external.url + "/chat/completions",
+            json=dict(model="m", messages=[]),
+            timeout=10,
+            trust_env=False,
+        )
+        assert answer.status_code == 502
+    finally:
+        external.stop()
+
+    proxies = [
+        [
+            handler
+            for handler in handlers
+            if isinstance(handler, run_host.urllib.request.ProxyHandler)
+        ]
+        for handlers in seen
+    ]
+    assert proxies[0] and proxies[0][0].proxies == {}
+    assert proxies[1] == []
+
+
 def test_a_request_outside_an_open_row_is_refused(gated):
     upstream, gate = gated(usage=dict(prompt_tokens=1, completion_tokens=1))
     status, answer = post(gate.url, dict(model="m", messages=[]))

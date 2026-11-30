@@ -21,17 +21,27 @@ import urllib.error
 import urllib.request
 import uuid
 from datetime import UTC, datetime
+from ipaddress import ip_address
 from pathlib import Path
 from urllib.parse import urlsplit
 
-ROOT = Path(__file__).resolve().parents[1]
-if str(ROOT / "src") not in sys.path:
-    sys.path.insert(0, str(ROOT / "src"))
-
-from relaymind.adapters.local_http import is_loopback_url  # noqa: E402
-
 MAX_REQUEST_BYTES = 16 * 1024 * 1024
 MAX_RESPONSE_BYTES = 8 * 1024 * 1024
+
+
+def is_loopback_url(url: str) -> bool:
+    """Recognize a loopback upstream with the standard library only.
+
+    The worker is a short-lived process per request, so its check stays free of
+    a dependency on the relaymind package.
+    """
+    host = urlsplit(url).hostname or ""
+    if host == "localhost":
+        return True
+    try:
+        return ip_address(host).is_loopback
+    except ValueError:
+        return False
 
 
 def _write_private(path: Path, data: bytes) -> None:
