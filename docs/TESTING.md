@@ -67,7 +67,8 @@ test failure: rerun that job. A failed step is a real failure until its test or
 harness is fixed; do not add a retry that hides it. The OpenClaw host lifecycle
 keeps its per-command timeout and the overall lifecycle budget in the JSON
 export, so a `timed_out` step names the bound that was hit; the budget also
-keeps time to write the export before the step deadline.
+keeps time to write the export before the step deadline, and a timed-out host
+process tree is stopped before the export.
 
 ### Optional coverage
 

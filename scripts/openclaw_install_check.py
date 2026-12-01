@@ -54,9 +54,12 @@ Usage:
 import argparse
 import hashlib
 import json
+import math
+import os
 import platform
 import re
 import shutil
+import signal
 import socket
 import sqlite3
 import subprocess
@@ -561,27 +564,71 @@ def _path_forms(candidate: PurePath, home: PurePath) -> set[str]:
     return forms
 
 
+def _stop_tree(process: subprocess.Popen) -> None:
+    """Stop the host and its children; Windows can respawn with inherited stdio."""
+    if sys.platform == "win32":
+        if process.poll() is None:
+            try:
+                subprocess.run(
+                    ["taskkill", "/T", "/F", "/PID", str(process.pid)],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=10,
+                    check=False,
+                )
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+            if process.poll() is None:
+                process.kill()
+    else:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    try:
+        process.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
+
+
 def _run(command: Sequence[str], args: list[str], stdin: str | None, env, timeout: float):
     invocation = host_invocation(command, args)
     started = time.monotonic()
-    try:
-        completed = subprocess.run(
+    windows = sys.platform == "win32"
+    with (
+        tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace") as out,
+        tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace") as err,
+    ):
+        process = subprocess.Popen(
             invocation,
             env=env,
-            input=stdin,
-            capture_output=True,
+            stdin=subprocess.PIPE if stdin is not None else subprocess.DEVNULL,
+            stdout=out,
+            stderr=err,
             text=True,
-            timeout=timeout,
+            encoding="utf-8",
+            errors="replace",
+            start_new_session=not windows,
+            creationflags=(getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) if windows else 0),
         )
-        result = (completed.returncode, completed.stdout, completed.stderr, None)
-    except subprocess.TimeoutExpired as error:
-        result = (
-            None,
-            qualification._text(error.stdout),
-            qualification._text(error.stderr),
-            "timed_out",
-        )
-    return (*result, round(time.monotonic() - started, 3))
+        if stdin is not None:
+            try:
+                process.stdin.write(stdin)
+                process.stdin.close()
+            except (BrokenPipeError, OSError):
+                pass
+        timed_out = None
+        try:
+            code = process.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            timed_out = "timed_out"
+            _stop_tree(process)
+            code = None
+        out.seek(0)
+        err.seek(0)
+        stdout, stderr = out.read(), err.read()
+    return code, stdout, stderr, timed_out, round(time.monotonic() - started, 3)
 
 
 CHECKS: dict[str, Callable[[str, Context], tuple[bool, dict]]] = {
@@ -596,6 +643,7 @@ def run_steps(
     timeout: float,
     *,
     deadline: float | None = None,
+    clock: Callable[[], float] = time.monotonic,
 ) -> tuple[list, dict, str]:
     """Run the host steps; ``deadline`` caps each command and leaves export time."""
     steps: list[dict] = []
@@ -623,7 +671,7 @@ def run_steps(
             exec_state_dir(ctx, name).mkdir(parents=True, exist_ok=True)
         step_timeout = timeout
         if deadline is not None:
-            remaining = deadline - time.monotonic()
+            remaining = deadline - clock()
             if remaining <= 0:
                 step["reason"] = "lifecycle_budget_exhausted"
                 stopped = True
@@ -711,6 +759,7 @@ def run_install_check(
     *,
     timeout: float = 300,
     budget: float | None = None,
+    clock: Callable[[], float] = time.monotonic,
     label: str | None = None,
     target_platform: bool = False,
     host_home: Path | None = None,
@@ -720,8 +769,13 @@ def run_install_check(
     ``budget`` bounds the whole check, including the export. The command
     deadline keeps ``EXPORT_RESERVE_SECONDS`` free, so a stalled cleanup step
     cannot let the CI step deadline kill the process before the export exists.
+    ``clock`` is the deadline clock; tests inject one to avoid wall-clock waits.
     """
-    started = time.monotonic()
+    if not math.isfinite(timeout):
+        raise ValueError("timeout must be finite")
+    if budget is not None and not math.isfinite(budget):
+        raise ValueError("budget must be finite")
+    started = clock()
     tarball = Path(tarball).resolve()
     # Removed by hand at the end: a file a host child still holds (Windows)
     # must never stop the export from being written.
@@ -754,7 +808,9 @@ def run_install_check(
                 deadline = None
                 if budget is not None:
                     deadline = started + budget - EXPORT_RESERVE_SECONDS
-                steps, exchanges, status = run_steps(command, ctx, timeout, deadline=deadline)
+                steps, exchanges, status = run_steps(
+                    command, ctx, timeout, deadline=deadline, clock=clock
+                )
                 found = exchanges.pop("_leftovers", {})
                 runs = qualification.run_records(gateway, qualification._run_ids(gateway))
                 version = next(
@@ -805,14 +861,23 @@ def run_install_check(
     return json.loads(text)
 
 
+def _finite_float(value: str) -> float:
+    number = float(value)
+    if not math.isfinite(number):
+        raise argparse.ArgumentTypeError("must be a finite number")
+    return number
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--tarball", type=Path, required=True, help="the release artifact")
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--timeout", type=float, default=300, help="seconds per host command")
+    parser.add_argument(
+        "--timeout", type=_finite_float, default=300, help="seconds per host command"
+    )
     parser.add_argument(
         "--budget",
-        type=float,
+        type=_finite_float,
         help="seconds for the whole check, including the export (default: no overall bound)",
     )
     parser.add_argument("--label", help="the machine and runtime, recorded in the export")

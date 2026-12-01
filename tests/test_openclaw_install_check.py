@@ -17,22 +17,24 @@ uninstall. A real host run is an operator or CI step, never this suite.
 import json
 import os
 import shutil
+import signal
 import socket
 import sqlite3
+import subprocess
 import sys
 from pathlib import Path, PureWindowsPath
 from types import SimpleNamespace
 
 import pytest
 
-from helpers import load_script_module
+from helpers import FakeClock, load_script_module
 
 install_check = load_script_module("openclaw_install_check")
 
 # The host stand-in. It keeps its config in OPENCLAW_CONFIG_PATH, its stored
 # credentials in a SQLite file under OPENCLAW_STATE_DIR, and logs each call.
 STUB_HOST = r"""
-import json, os, sqlite3, sys, time, urllib.request
+import json, os, sqlite3, sys, urllib.request
 from pathlib import Path
 
 args = sys.argv[1:]
@@ -50,9 +52,6 @@ fail = os.environ.get("STUB_FAIL")
 if fail and " ".join(args).startswith(fail):
     print("stub: refused " + fail, file=sys.stderr)
     raise SystemExit(1)
-stall = [part for part in os.environ.get("STUB_STALL", "").split(",") if part]
-if any(" ".join(args).startswith(part) for part in stall):
-    time.sleep(float(os.environ.get("STUB_STALL_SECONDS", "60")))
 
 def load():
     if not config_path.exists():
@@ -604,6 +603,30 @@ def test_the_main_entry_passes_the_lifecycle_budget(tarball, tmp_path, monkeypat
     assert seen["budget"] == 1140
 
 
+@pytest.mark.parametrize("value", ["nan", "inf", "-inf"])
+def test_a_non_finite_lifecycle_budget_is_refused(value, tarball, tmp_path, monkeypatch, capsys):
+    def no_run(*args, **kwargs):
+        raise AssertionError("the install check must not start")
+
+    monkeypatch.setattr(install_check, "run_install_check", no_run)
+    out = tmp_path / "x.json"
+    with pytest.raises(SystemExit) as raised:
+        install_check.main(
+            ["--tarball", str(tarball), "--out", str(out), f"--budget={value}", "--", "openclaw"]
+        )
+    assert raised.value.code == 2
+    assert "finite" in capsys.readouterr().err
+    assert not out.exists()
+
+
+def test_a_non_finite_budget_is_refused_before_the_lifecycle(tarball, tmp_path):
+    with pytest.raises(ValueError, match="finite"):
+        install_check.run_install_check(
+            ["openclaw"], tarball, tmp_path / "x.json", budget=float("nan")
+        )
+    assert not (tmp_path / "x.json").exists()
+
+
 def test_the_main_entry_lists_only_the_steps_that_ran_and_failed(
     stub_host, tarball, tmp_path, monkeypatch, capsys
 ):
@@ -672,18 +695,93 @@ def test_a_batch_host_command_is_run_through_cmd_on_windows(monkeypatch):
     """``_run`` passes the cmd.exe command line for a batch file on Windows."""
     seen = []
 
-    def fake_run(command, **_):
+    class FakeProcess:
+        returncode = 0
+
+        def wait(self, timeout=None):
+            return 0
+
+        def poll(self):
+            return 0
+
+        def kill(self):
+            pass
+
+    def fake_popen(command, **kwargs):
         seen.append(command)
-        return SimpleNamespace(returncode=0, stdout="ok", stderr="")
+        kwargs["stdout"].write("ok")
+        return FakeProcess()
 
     monkeypatch.setattr(install_check.sys, "platform", "win32")
-    monkeypatch.setattr(install_check.subprocess, "run", fake_run)
+    monkeypatch.setattr(install_check.subprocess, "Popen", fake_popen)
     code, stdout, _, timed_out, _ = install_check._run(
         [r"C:\x\openclaw.cmd"], ["--version"], None, {}, 5
     )
     assert (code, stdout, timed_out) == (0, "ok", None)
     assert isinstance(seen[0], str)
     assert '/s /c ""C:\\x\\openclaw.cmd" "--version""' in seen[0]
+
+
+@pytest.mark.parametrize("platform", ["win32", "linux"])
+def test_a_timed_out_host_command_stops_the_process_tree(monkeypatch, platform):
+    """A host that respawns children must not outlive the timeout on either platform."""
+    calls = []
+
+    class FakeProcess:
+        pid = 4321
+
+        def __init__(self):
+            self.returncode = None
+            self.timed_out = False
+
+        def wait(self, timeout=None):
+            if self.returncode is None and not self.timed_out:
+                self.timed_out = True
+                raise subprocess.TimeoutExpired("host", timeout or 0)
+            self.returncode = -9
+            return self.returncode
+
+        def poll(self):
+            return self.returncode
+
+        def kill(self):
+            self.returncode = -9
+
+    fake_process = FakeProcess()
+
+    def fake_popen(command, **kwargs):
+        calls.append(("popen", command, kwargs))
+        return fake_process
+
+    monkeypatch.setattr(install_check.sys, "platform", platform)
+    monkeypatch.setattr(install_check.subprocess, "Popen", fake_popen)
+    if platform == "win32":
+
+        def fake_run(command, **kwargs):
+            calls.append(("taskkill", command, kwargs))
+            return SimpleNamespace(returncode=0)
+
+        monkeypatch.setattr(install_check.subprocess, "run", fake_run)
+    else:
+
+        def fake_killpg(pid, sig):
+            calls.append(("killpg", pid, sig))
+
+        monkeypatch.setattr(install_check.os, "killpg", fake_killpg)
+
+    code, stdout, stderr, timed_out, _ = install_check._run(
+        ["openclaw"], ["plugins", "uninstall", "relaymind", "--force"], None, {}, 5
+    )
+    assert (code, stdout, stderr, timed_out) == (None, "", "", "timed_out")
+    popen = next(call for call in calls if call[0] == "popen")
+    if platform == "win32":
+        assert popen[2]["start_new_session"] is False
+        taskkill = next(call for call in calls if call[0] == "taskkill")
+        assert taskkill[1] == ["taskkill", "/T", "/F", "/PID", "4321"]
+    else:
+        assert popen[2]["start_new_session"] is True
+        killpg = next(call for call in calls if call[0] == "killpg")
+        assert killpg[1:] == (4321, signal.SIGKILL)
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="a batch file runs only on Windows")
@@ -865,16 +963,33 @@ def test_the_export_is_written_when_the_temporary_home_cannot_be_removed(
 def test_a_lifecycle_budget_stops_a_stalled_cleanup_before_the_export(
     stub_host, tarball, tmp_path, monkeypatch
 ):
-    """RM33/AC24: the overall budget keeps time for the export, not just one command."""
-    monkeypatch.setenv("STUB_STALL", "plugins inspect,plugins uninstall")
-    monkeypatch.setenv("STUB_STALL_SECONDS", "10")
-    monkeypatch.setattr(install_check, "EXPORT_RESERVE_SECONDS", 0.1)
-    export = run(stub_host, tarball, tmp_path, timeout=10, budget=3)
+    """RM33/AC24: cleanup gets only the remaining budget and the export is written."""
+    clock = FakeClock()
+    seen = {}
+
+    def fake_run(command, args, stdin, env, timeout):
+        if args[:2] == ["plugins", "inspect"]:
+            clock.advance(1.0)
+            return (None, "", "", "timed_out", 1.0)
+        if args[:2] == ["plugins", "uninstall"]:
+            seen["uninstall_timeout"] = timeout
+            clock.advance(timeout)
+            return (None, "", "", "timed_out", timeout)
+        clock.advance(0.1)
+        return (0, "", "", None, 0.1)
+
+    monkeypatch.setattr(install_check, "EXPORT_RESERVE_SECONDS", 0.5)
+    monkeypatch.setattr(install_check, "_run", fake_run)
+    export = run(stub_host, tarball, tmp_path, timeout=10, budget=10, clock=clock.monotonic)
     status = {s["name"]: s["status"] for s in export["steps"]}
-    inspect = next(s for s in export["steps"] if s["name"] == "inspect")
+    uninstall = next(s for s in export["steps"] if s["name"] == "uninstall")
     assert status["inspect"] == "timed_out"
-    assert inspect["timeout_seconds"] < 10
-    assert export["budget_seconds"] == 3
+    assert status["uninstall"] == "timed_out"
+    assert 0 < uninstall["timeout_seconds"] < 10
+    assert seen["uninstall_timeout"] == pytest.approx(uninstall["timeout_seconds"])
+    assert status["remove-config"] == "not_run"
+    assert status["remove-credential"] == "not_run"
+    assert export["budget_seconds"] == 10
     assert (tmp_path / "export.json").is_file()
     assert export["passed"] is False
 

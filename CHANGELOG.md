@@ -2815,7 +2815,8 @@ pre-release development.
 - CI stability (RM14; RM33; RM38; AC12; AC19; AC24; AC29): a requested cancel now
   outranks a later failure even when a provider consumes the task cancellation, the
   Windows OpenClaw lifecycle gets a wider per-command timeout and an overall
-  lifecycle budget that keeps the export inside the CI step deadline, the OpenClaw
+  lifecycle budget that keeps the export inside the CI step deadline and stops the
+  host process tree on timeout, non-finite budget values are rejected, the OpenClaw
   lock tests no longer inherit Vitest's 5 s default, and the timing test advances an
   injected clock and asserts the POST duration. The cancel precedence follows the
   existing section 7.4 rule; the other changes are test and CI only.
