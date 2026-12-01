@@ -722,7 +722,19 @@ def test_a_batch_host_command_is_run_through_cmd_on_windows(monkeypatch):
     assert '/s /c ""C:\\x\\openclaw.cmd" "--version""' in seen[0]
 
 
-@pytest.mark.parametrize("platform", ["win32", "linux"])
+@pytest.mark.parametrize(
+    "platform",
+    [
+        "win32",
+        pytest.param(
+            "linux",
+            marks=pytest.mark.skipif(
+                sys.platform == "win32",
+                reason="os.killpg and signal.SIGKILL are POSIX-only",
+            ),
+        ),
+    ],
+)
 def test_a_timed_out_host_command_stops_the_process_tree(monkeypatch, platform):
     """A host that respawns children must not outlive the timeout on either platform."""
     calls = []
