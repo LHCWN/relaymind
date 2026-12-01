@@ -90,18 +90,23 @@ See spec section 3 for the full component contract.
 3. Write failing tests that reference the RM / AC IDs in a comment or
    docstring.
 4. Implement until tests pass.
-5. Run the full check suite before committing:
+5. Run checks proportional to the change before committing:
 
 ```bash
-pytest -n auto --dist loadfile
+pytest tests/test_documentation_links.py  # Example. Substitute the test files that cover your change.
 ruff check .
 ruff format --check .
 ```
 
+Run the full deterministic suite `pytest -n auto --dist loadfile` before the
+pull request is ready to merge, and whenever the change touches shared
+behavior. CI runs the full suite on every pull request, so the local full run
+confirms the merge candidate, not each commit.
+
 ## Commands
 
 [CONTRIBUTING.md](CONTRIBUTING.md#development-prerequisites) contains environment
-setup and the command reference. The full pre-commit checks are listed above.
+setup and the command reference. The check commands are listed above.
 
 ## Testing policy
 
