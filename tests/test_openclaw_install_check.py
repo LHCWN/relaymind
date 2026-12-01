@@ -32,7 +32,7 @@ install_check = load_script_module("openclaw_install_check")
 # The host stand-in. It keeps its config in OPENCLAW_CONFIG_PATH, its stored
 # credentials in a SQLite file under OPENCLAW_STATE_DIR, and logs each call.
 STUB_HOST = r"""
-import json, os, sqlite3, sys, urllib.request
+import json, os, sqlite3, sys, time, urllib.request
 from pathlib import Path
 
 args = sys.argv[1:]
@@ -50,6 +50,9 @@ fail = os.environ.get("STUB_FAIL")
 if fail and " ".join(args).startswith(fail):
     print("stub: refused " + fail, file=sys.stderr)
     raise SystemExit(1)
+stall = [part for part in os.environ.get("STUB_STALL", "").split(",") if part]
+if any(" ".join(args).startswith(part) for part in stall):
+    time.sleep(float(os.environ.get("STUB_STALL_SECONDS", "60")))
 
 def load():
     if not config_path.exists():
@@ -586,6 +589,21 @@ def test_the_main_entry_exits_by_the_result(stub_host, tarball, tmp_path, monkey
         install_check.main(["--tarball", str(tarball), "--out", str(out)])
 
 
+def test_the_main_entry_passes_the_lifecycle_budget(tarball, tmp_path, monkeypatch):
+    seen = {}
+
+    def record(*args, **kwargs):
+        seen.update(kwargs)
+        return {"status": "completed", "passed": True, "steps": []}
+
+    monkeypatch.setattr(install_check, "run_install_check", record)
+    monkeypatch.setattr(install_check.shutil, "which", lambda name: name)
+    out = tmp_path / "budget.json"
+    argv = ["--tarball", str(tarball), "--out", str(out), "--budget", "1140", "--", "openclaw"]
+    assert install_check.main(argv) == 0
+    assert seen["budget"] == 1140
+
+
 def test_the_main_entry_lists_only_the_steps_that_ran_and_failed(
     stub_host, tarball, tmp_path, monkeypatch, capsys
 ):
@@ -842,6 +860,23 @@ def test_the_export_is_written_when_the_temporary_home_cannot_be_removed(
     export = run(stub_host, tarball, tmp_path)
     assert export["passed"] is True
     assert json.loads((tmp_path / "export.json").read_text("utf-8"))["passed"] is True
+
+
+def test_a_lifecycle_budget_stops_a_stalled_cleanup_before_the_export(
+    stub_host, tarball, tmp_path, monkeypatch
+):
+    """RM33/AC24: the overall budget keeps time for the export, not just one command."""
+    monkeypatch.setenv("STUB_STALL", "plugins inspect,plugins uninstall")
+    monkeypatch.setenv("STUB_STALL_SECONDS", "10")
+    monkeypatch.setattr(install_check, "EXPORT_RESERVE_SECONDS", 0.1)
+    export = run(stub_host, tarball, tmp_path, timeout=10, budget=3)
+    status = {s["name"]: s["status"] for s in export["steps"]}
+    inspect = next(s for s in export["steps"] if s["name"] == "inspect")
+    assert status["inspect"] == "timed_out"
+    assert inspect["timeout_seconds"] < 10
+    assert export["budget_seconds"] == 3
+    assert (tmp_path / "export.json").is_file()
+    assert export["passed"] is False
 
 
 def _message(role, content, tool_call_id=None):

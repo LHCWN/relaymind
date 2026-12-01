@@ -65,8 +65,9 @@ Read the failed job and its annotations before rerunning. A cancelled job with
 `The job was not acquired by Runner of type hosted` is GitHub capacity, not a
 test failure: rerun that job. A failed step is a real failure until its test or
 harness is fixed; do not add a retry that hides it. The OpenClaw host lifecycle
-keeps its per-command timeout in the JSON export, so a `timed_out` step names
-the bound that was hit.
+keeps its per-command timeout and the overall lifecycle budget in the JSON
+export, so a `timed_out` step names the bound that was hit; the budget also
+keeps time to write the export before the step deadline.
 
 ### Optional coverage
 

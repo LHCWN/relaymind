@@ -260,7 +260,8 @@ jobs:
       - name: Pinned host lifecycle (install, inspect, round trips, removal)
         # The Windows runner spends 200-220 s in the host's npm install alone
         # (about 30 s on Linux and macOS), so its per-command bound is wider.
-        # A real hang still fails here instead of at the 60-minute job limit.
+        # The 19-minute lifecycle budget keeps a minute under this 20-minute
+        # step for Python startup and the export, even if cleanup stalls.
         timeout-minutes: 20
         env:
           HOST_TIMEOUT: ${{ matrix.os == 'windows-latest' && '600' || '300' }}
@@ -269,6 +270,7 @@ jobs:
           python scripts/openclaw_install_check.py --tarball "$tarball" \
             --out "ci-evidence/openclaw-install-check-${{ matrix.os }}.json" \
             --timeout "$HOST_TIMEOUT" \
+            --budget 1140 \
             --label "GitHub Actions ${{ matrix.os }} runner, Node $(node --version)" \
             -- node integrations/openclaw/node_modules/openclaw/openclaw.mjs
 

@@ -2814,10 +2814,11 @@ pre-release development.
 
 - CI stability (RM14; RM33; RM38; AC12; AC19; AC24; AC29): a requested cancel now
   outranks a later failure even when a provider consumes the task cancellation, the
-  Windows OpenClaw lifecycle gets a wider per-command timeout, the OpenClaw lock
-  tests no longer inherit Vitest's 5 s default, and the timing test reads an injected
-  clock instead of the wall clock. The cancel precedence follows the existing
-  section 7.4 rule; the other changes are test and CI only.
+  Windows OpenClaw lifecycle gets a wider per-command timeout and an overall
+  lifecycle budget that keeps the export inside the CI step deadline, the OpenClaw
+  lock tests no longer inherit Vitest's 5 s default, and the timing test advances an
+  injected clock and asserts the POST duration. The cancel precedence follows the
+  existing section 7.4 rule; the other changes are test and CI only.
 
 - Hardened automated-host control polling and provider-response failures. Future executions require explicit v2 control budgets and fresh preregistration; historical inputs and outcomes remain unchanged. Timeout paths retain the last recommendation state, and functional transport tests allow cold worker startup (RM03, RM05, RM16, RM44).
 

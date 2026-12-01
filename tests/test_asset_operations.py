@@ -692,25 +692,31 @@ def test_event_fetch_timeout_does_not_extend_measured_response(tmp_path):
             async with await client_for(app) as production:
                 view = (await production.post("/relay/v1/recommendations", json=BODY)).json()
 
+            post_seconds = 0.01
+            clock = FakeClock()
+
             class SlowEvidence:
                 async def post(self, *args, **kwargs):
+                    clock.advance(post_seconds)
                     return httpx.Response(200, json=view)
 
                 async def get(self, *args, **kwargs):
-                    await asyncio.sleep(0.05)
+                    try:
+                        await asyncio.sleep(0.2)
+                    finally:
+                        clock.advance(5.0)
                     return httpx.Response(200, json={})
 
-            clock = FakeClock()
             sample = await request_sample(
                 SlowEvidence(),
                 BODY,
                 category="startup",
                 ordinal=0,
-                deadline_at=clock.mono + 0.01,
+                deadline_at=clock.mono + 0.05,
                 clock=clock.monotonic,
             )
             assert sample.error == "evidence_timeout"
-            assert sample.client_elapsed_ms < 10
+            assert sample.client_elapsed_ms == pytest.approx(post_seconds * 1000)
         finally:
             await service.stop()
             runs.close()

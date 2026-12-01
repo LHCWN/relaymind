@@ -38,8 +38,9 @@ def test_openclaw_lifecycle_has_a_wider_windows_command_timeout():
 
     The Windows runner spends roughly 200-220 s in the host's npm install,
     against about 30 s on Linux and macOS, so the shared 300 s default is
-    too tight there. The step also has its own bound, so a real hang ends
-    before the job timeout.
+    too tight there. The step also has its own bound, and the lifecycle
+    budget keeps time for the export inside that bound, so a real hang ends
+    before the job timeout and still leaves the timeout evidence.
     """
     import yaml
 
@@ -51,6 +52,8 @@ def test_openclaw_lifecycle_has_a_wider_windows_command_timeout():
     assert (windows, linux) == ("600", "300")
     assert step["timeout-minutes"] == 20
     assert '--timeout "$HOST_TIMEOUT"' in step["run"]
+    assert "--budget 1140" in step["run"]
+    assert 1140 < step["timeout-minutes"] * 60
 
 
 @pytest.mark.parametrize(
