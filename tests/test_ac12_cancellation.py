@@ -739,6 +739,7 @@ def test_parallel_cancel_during_measure_returns_cancelled(tmp_path, monkeypatch)
     outcome = asyncio.run(run._run_parallel(None))
     assert outcome.state is RunState.CANCELLED
     assert gateway.store.get_run(run.run_id).state == "cancelled"
+    assert run.workflow is None
 
 
 def test_parallel_cancel_after_branches_returns_cancelled(tmp_path, monkeypatch):
