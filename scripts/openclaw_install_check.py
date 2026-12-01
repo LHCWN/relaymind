@@ -748,6 +748,7 @@ def run_install_check(
                         },
                         "gateway_port": ctx.gateway_port,
                     },
+                    "timeout_seconds": timeout,
                     "token": NOT_RECORDED,
                     "steps": steps,
                     "exchanges": exchanges,

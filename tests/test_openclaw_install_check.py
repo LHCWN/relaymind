@@ -232,6 +232,7 @@ def test_every_step_runs_in_order_against_an_isolated_host_home(stub_host, tarba
     home = tmp_path / "host"
     export = run(stub_host, tarball, tmp_path, host_home=home)
     assert export["status"] == "completed"
+    assert export["timeout_seconds"] == 300
     assert [s["name"] for s in export["steps"]] == list(install_check.STEPS)
     assert all(s["status"] == "passed" for s in export["steps"]), export["steps"]
     recorded = calls(home)

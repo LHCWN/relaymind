@@ -33,6 +33,26 @@ def _interpolate(template: str, context: dict) -> str:
     return re.sub(r"\$\{\{(.*?)\}\}", one, template)
 
 
+def test_openclaw_lifecycle_has_a_wider_windows_command_timeout():
+    """RM33/AC24: the Windows host install gets room without relaxing every platform.
+
+    The Windows runner spends roughly 200-220 s in the host's npm install,
+    against about 30 s on Linux and macOS, so the shared 300 s default is
+    too tight there. The step also has its own bound, so a real hang ends
+    before the job timeout.
+    """
+    import yaml
+
+    workflow = yaml.safe_load((WORKFLOWS / "ci.yml").read_text("utf-8"))
+    steps = workflow["jobs"]["openclaw-plugin"]["steps"]
+    step = next(s for s in steps if s.get("name", "").startswith("Pinned host lifecycle"))
+    windows = _interpolate(step["env"]["HOST_TIMEOUT"], {"matrix": {"os": "windows-latest"}})
+    linux = _interpolate(step["env"]["HOST_TIMEOUT"], {"matrix": {"os": "ubuntu-latest"}})
+    assert (windows, linux) == ("600", "300")
+    assert step["timeout-minutes"] == 20
+    assert '--timeout "$HOST_TIMEOUT"' in step["run"]
+
+
 @pytest.mark.parametrize(
     "action, changes, reviews, edit_group",
     [
