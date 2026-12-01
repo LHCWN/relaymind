@@ -771,10 +771,10 @@ def run_install_check(
     cannot let the CI step deadline kill the process before the export exists.
     ``clock`` is the deadline clock; tests inject one to avoid wall-clock waits.
     """
-    if not math.isfinite(timeout):
-        raise ValueError("timeout must be finite")
-    if budget is not None and not math.isfinite(budget):
-        raise ValueError("budget must be finite")
+    if not math.isfinite(timeout) or timeout <= 0:
+        raise ValueError("timeout must be positive and finite")
+    if budget is not None and (not math.isfinite(budget) or budget <= EXPORT_RESERVE_SECONDS):
+        raise ValueError("budget must be finite and greater than the export reserve")
     started = clock()
     tarball = Path(tarball).resolve()
     # Removed by hand at the end: a file a host child still holds (Windows)
@@ -868,16 +868,32 @@ def _finite_float(value: str) -> float:
     return number
 
 
+def _positive_float(value: str) -> float:
+    number = _finite_float(value)
+    if number <= 0:
+        raise argparse.ArgumentTypeError("must be positive")
+    return number
+
+
+def _lifecycle_budget(value: str) -> float:
+    number = _finite_float(value)
+    if number <= EXPORT_RESERVE_SECONDS:
+        raise argparse.ArgumentTypeError(
+            f"must be greater than the export reserve ({EXPORT_RESERVE_SECONDS:g} s)"
+        )
+    return number
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--tarball", type=Path, required=True, help="the release artifact")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument(
-        "--timeout", type=_finite_float, default=300, help="seconds per host command"
+        "--timeout", type=_positive_float, default=300, help="seconds per host command"
     )
     parser.add_argument(
         "--budget",
-        type=_finite_float,
+        type=_lifecycle_budget,
         help="seconds for the whole check, including the export (default: no overall bound)",
     )
     parser.add_argument("--label", help="the machine and runtime, recorded in the export")

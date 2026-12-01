@@ -627,6 +627,44 @@ def test_a_non_finite_budget_is_refused_before_the_lifecycle(tarball, tmp_path):
     assert not (tmp_path / "x.json").exists()
 
 
+@pytest.mark.parametrize(
+    ("flag", "value", "message"),
+    [
+        ("--timeout", "0", "positive"),
+        ("--timeout", "-1", "positive"),
+        ("--budget", "0", "export reserve"),
+        ("--budget", "30", "export reserve"),
+    ],
+)
+def test_a_non_positive_lifecycle_bound_is_refused(
+    flag, value, message, tarball, tmp_path, monkeypatch, capsys
+):
+    def no_run(*args, **kwargs):
+        raise AssertionError("the install check must not start")
+
+    monkeypatch.setattr(install_check, "run_install_check", no_run)
+    out = tmp_path / "x.json"
+    with pytest.raises(SystemExit) as raised:
+        install_check.main(
+            ["--tarball", str(tarball), "--out", str(out), f"{flag}={value}", "--", "openclaw"]
+        )
+    assert raised.value.code == 2
+    assert message in capsys.readouterr().err
+    assert not out.exists()
+
+
+@pytest.mark.parametrize(
+    ("timeout", "budget"),
+    [(0, None), (-1, None), (300, 0), (300, 30)],
+)
+def test_a_non_positive_bound_is_refused_before_the_lifecycle(timeout, budget, tarball, tmp_path):
+    with pytest.raises(ValueError, match="positive|export reserve"):
+        install_check.run_install_check(
+            ["openclaw"], tarball, tmp_path / "x.json", timeout=timeout, budget=budget
+        )
+    assert not (tmp_path / "x.json").exists()
+
+
 def test_the_main_entry_lists_only_the_steps_that_ran_and_failed(
     stub_host, tarball, tmp_path, monkeypatch, capsys
 ):
