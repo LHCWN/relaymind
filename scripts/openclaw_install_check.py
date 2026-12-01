@@ -583,7 +583,7 @@ def _stop_tree(process: subprocess.Popen) -> None:
     else:
         try:
             os.killpg(process.pid, signal.SIGKILL)
-        except ProcessLookupError:
+        except (ProcessLookupError, PermissionError):
             pass
     try:
         process.wait(timeout=10)

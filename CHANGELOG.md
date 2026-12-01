@@ -2818,8 +2818,11 @@ pre-release development.
   lifecycle budget that keeps the export inside the CI step deadline and stops the
   host process tree on timeout, non-finite budget values are rejected, the OpenClaw
   lock tests no longer inherit Vitest's 5 s default, and the timing test advances an
-  injected clock and asserts the POST duration. The cancel precedence follows the
-  existing section 7.4 rule; the other changes are test and CI only.
+  injected clock and asserts the POST duration, the POSIX process-tree test is
+  skipped on Windows, and a `PermissionError` from `os.killpg` is treated as an
+  already-gone process so a timed-out macOS step keeps its timeout status and
+  captured output. The cancel precedence follows the existing section 7.4 rule; the
+  other changes harden the OpenClaw lifecycle and its CI coverage.
 
 - Hardened automated-host control polling and provider-response failures. Future executions require explicit v2 control budgets and fresh preregistration; historical inputs and outcomes remain unchanged. Timeout paths retain the last recommendation state, and functional transport tests allow cold worker startup (RM03, RM05, RM16, RM44).
 

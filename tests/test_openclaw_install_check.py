@@ -796,6 +796,51 @@ def test_a_timed_out_host_command_stops_the_process_tree(monkeypatch, platform):
         assert killpg[1:] == (4321, signal.SIGKILL)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="os.killpg is POSIX-only")
+def test_a_permission_error_from_killpg_keeps_the_timeout_evidence(monkeypatch):
+    """A macOS EPERM from killpg must not escape _run and lose the timeout evidence."""
+
+    class FakeProcess:
+        pid = 4321
+
+        def __init__(self):
+            self.returncode = None
+            self.timed_out = False
+
+        def wait(self, timeout=None):
+            if not self.timed_out:
+                self.timed_out = True
+                raise subprocess.TimeoutExpired("host", timeout or 0)
+            self.returncode = -9
+            return self.returncode
+
+        def poll(self):
+            return self.returncode
+
+        def kill(self):
+            self.returncode = -9
+
+    process = FakeProcess()
+
+    def fake_popen(command, **kwargs):
+        kwargs["stdout"].write("host stdout")
+        kwargs["stderr"].write("host stderr")
+        return process
+
+    def fake_killpg(pid, sig):
+        raise PermissionError("process group is gone")
+
+    monkeypatch.setattr(install_check.sys, "platform", "linux")
+    monkeypatch.setattr(install_check.subprocess, "Popen", fake_popen)
+    monkeypatch.setattr(install_check.os, "killpg", fake_killpg)
+
+    code, stdout, stderr, timed_out, _ = install_check._run(
+        ["openclaw"], ["plugins", "uninstall", "relaymind", "--force"], None, {}, 5
+    )
+    assert (code, timed_out) == (None, "timed_out")
+    assert (stdout, stderr) == ("host stdout", "host stderr")
+
+
 @pytest.mark.skipif(sys.platform != "win32", reason="a batch file runs only on Windows")
 def test_the_whole_lifecycle_passes_through_a_cmd_shim_on_windows(stub_host, tarball, tmp_path):
     """The host behind an npm-style ``.cmd`` shim, as ``openclaw`` is on Windows
