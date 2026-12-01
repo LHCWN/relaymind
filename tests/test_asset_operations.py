@@ -700,12 +700,14 @@ def test_event_fetch_timeout_does_not_extend_measured_response(tmp_path):
                     await asyncio.sleep(0.05)
                     return httpx.Response(200, json={})
 
+            clock = FakeClock()
             sample = await request_sample(
                 SlowEvidence(),
                 BODY,
                 category="startup",
                 ordinal=0,
-                deadline_at=time.monotonic() + 0.01,
+                deadline_at=clock.mono + 0.01,
+                clock=clock.monotonic,
             )
             assert sample.error == "evidence_timeout"
             assert sample.client_elapsed_ms < 10
