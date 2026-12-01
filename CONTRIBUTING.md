@@ -35,6 +35,7 @@ need the pinned Node environment and package setup in the
 | Run a single test file | `pytest tests/test_<name>.py` |
 | Run a specific test | `pytest tests/test_<name>.py::test_case` |
 | Run live model tests | `pytest -m live` (needs `llama-server` and the model; see `models/README.md`) |
+| Run optional branch coverage | `uv run --extra dev --extra coverage pytest ... --cov --cov-branch` (diagnostic only; see [`docs/TESTING.md`](docs/TESTING.md#optional-coverage)) |
 | Lint | `ruff check .` |
 | Check formatting | `ruff format --check .` |
 | Format | `ruff format .` |

@@ -10,5 +10,9 @@ dist/
 *.db.tmp
 *.gguf
 .env
+.coverage
+.coverage.*
+coverage-html/
+coverage.xml
 integrations/openclaw/node_modules/
 /release/
