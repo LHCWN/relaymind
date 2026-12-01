@@ -461,6 +461,8 @@ class _ClientRun(_Run):
 
     def _complete(self, reply: _Reply) -> RunOutcome:
         """End the run with the reply: an answer, or the calls the caller executes."""
+        if self.cancel_requested:
+            return self._cancel()
         model = self.active_model
         answer: str | None = None
         if reply.calls:

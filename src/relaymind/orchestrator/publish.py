@@ -93,7 +93,7 @@ class _PublishMixin(_RunHost):
 
     def _publication_ready(self, external: bool) -> None:
         task = asyncio.current_task()
-        if task is not None and task.cancelling():
+        if self.cancel_requested or (task is not None and task.cancelling()):
             raise asyncio.CancelledError
         record = self.o.machine.get(self.run_id)
         if record.state in TERMINAL_STATES or record.version != self.record.version:
