@@ -2001,6 +2001,8 @@ class _Run(_SelectionMixin, _GenerationMixin, _ToolsMixin, _ConfirmationMixin, _
         anything is sent. extra adds payload fields to handoff.started.
         prefetch runs the skill's declared calls first (RM29).
         """
+        if self.cancel_requested:
+            return self._cancel()
         try:
             if capabilities is None:
                 capabilities = await external.adapter.capabilities()
@@ -2015,6 +2017,8 @@ class _Run(_SelectionMixin, _GenerationMixin, _ToolsMixin, _ConfirmationMixin, _
                 detail=f"the external request could not be prepared: {exc}",
                 reason_code=stop.reason_code,
             )
+        if self.cancel_requested:
+            return self._cancel()
         if not size.fits:
             return self._fail_context(size)
         local_boundary = self.o.clock.monotonic()
@@ -2244,6 +2248,8 @@ class _Run(_SelectionMixin, _GenerationMixin, _ToolsMixin, _ConfirmationMixin, _
         one branch cancels the other, and the calls of both stay in the
         inventory of the terminal event (section 12.1).
         """
+        if self.cancel_requested:
+            return self._cancel()
         external = self.o.external
         if external is None:
             raise Escalation(PARALLEL_WORKFLOW, "no external model is configured", hand_off=False)
@@ -2279,6 +2285,8 @@ class _Run(_SelectionMixin, _GenerationMixin, _ToolsMixin, _ConfirmationMixin, _
                 detail=f"the draft request could not be measured: {exc}",
                 reason_code=PARALLEL_WORKFLOW,
             )
+        if self.cancel_requested:
+            return self._cancel()
         if not size.fits:
             return self._fail_context(size)
         self.move(RunState.PARALLEL_RUNNING)
@@ -2304,6 +2312,8 @@ class _Run(_SelectionMixin, _GenerationMixin, _ToolsMixin, _ConfirmationMixin, _
                 for task in unfinished:
                     task.cancel()
                 await asyncio.gather(*unfinished, return_exceptions=True)
+        if self.cancel_requested:
+            return self._cancel()
         failed = self._failed_branch(local, draft)
         if failed is not None:
             return failed

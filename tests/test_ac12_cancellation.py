@@ -623,3 +623,143 @@ def test_clarification_after_a_cancel_returns_cancelled(tmp_path):
     outcome = run._clarify(Routing(decision, missing="service"))
     assert outcome.state is RunState.CANCELLED
     assert gateway.store.get_run(run.run_id).state == "cancelled"
+
+
+def test_client_escalation_cancel_during_measure_returns_cancelled(tmp_path, monkeypatch):
+    """RM14, AC12: a cancel during the external measurement stops the handoff."""
+    from relaymind.orchestrator.client_loop import ToolOffer, _ClientRun
+    from relaymind.orchestrator.handoff import RequestSize
+    from relaymind.orchestrator.local_loop import Escalation
+
+    gateway = build_gateway(tmp_path, [], external_turns=[])
+    run = _ClientRun(
+        gateway.orchestrator,
+        user("hello"),
+        ToolOffer(),
+        None,
+        "relaymind-client-tools",
+        None,
+    )
+    run.open()
+    monkeypatch.setattr(run.meter, "external_room", lambda: None)
+
+    async def measure(adapter):
+        run.cancel_requested = True
+        return RequestSize(1, 100, "utf8_bytes")
+
+    async def no_converse(*args, **kwargs):
+        raise AssertionError("external stage after cancel")
+
+    monkeypatch.setattr(run, "_measure", measure)
+    monkeypatch.setattr(run, "_converse", no_converse)
+    outcome = asyncio.run(
+        run._escalate_client(Escalation("capability_missing", "test", hand_off=True))
+    )
+    assert outcome.state is RunState.CANCELLED
+    assert gateway.store.get_run(run.run_id).state == "cancelled"
+
+
+def test_handoff_cancel_during_measure_returns_cancelled(tmp_path, monkeypatch):
+    """RM14, AC12: a cancel during the external measurement stops the handoff."""
+    from types import SimpleNamespace
+
+    from relaymind.orchestrator import local_loop
+    from relaymind.orchestrator.handoff import RequestSize
+    from relaymind.orchestrator.local_loop import Escalation, _Run
+
+    gateway = build_gateway(tmp_path, [])
+    run = _Run(gateway.orchestrator, user("hello"), None, None)
+    run.open()
+
+    async def measure(*args):
+        run.cancel_requested = True
+        return RequestSize(1, 100, "utf8_bytes")
+
+    async def no_external(*args, **kwargs):
+        raise AssertionError("external stage after cancel")
+
+    monkeypatch.setattr(local_loop, "measure_request", measure)
+    monkeypatch.setattr(run, "_run_external", no_external)
+    envelope = SimpleNamespace(skill=None, operation_ids=(), allowed_tools=())
+    loop = SimpleNamespace(schemas=(), conversation=())
+    external = SimpleNamespace(adapter=object(), model_id="external")
+    outcome = asyncio.run(
+        run._hand_off(
+            external,
+            envelope,
+            loop,
+            Escalation("capability_missing", "test", hand_off=True),
+            {},
+            capabilities=object(),
+        )
+    )
+    assert outcome.state is RunState.CANCELLED
+    assert gateway.store.get_run(run.run_id).state == "cancelled"
+
+
+def _parallel_run(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from relaymind.orchestrator import local_loop
+    from relaymind.orchestrator.local_loop import _Run
+    from relaymind.orchestrator.route_decision import Language
+
+    gateway = build_gateway(tmp_path, [], external_turns=[])
+    run = _Run(gateway.orchestrator, user("hello"), None, None)
+    run.open()
+    run.language = Language.EN
+    skill = SimpleNamespace(parallel_workflow="workflow")
+    loop = SimpleNamespace(skill=skill, schemas=())
+    monkeypatch.setattr(run, "_local_setup", lambda decision, read_only=False: loop)
+    monkeypatch.setattr(run.meter, "external_room", lambda **kwargs: None)
+
+    async def no_synthesize(*args, **kwargs):
+        raise AssertionError("synthesis after cancel")
+
+    monkeypatch.setattr(run, "_synthesize", no_synthesize)
+    return gateway, run, local_loop
+
+
+def test_parallel_cancel_during_measure_returns_cancelled(tmp_path, monkeypatch):
+    """RM14, AC12: a cancel during the draft measurement stops the workflow."""
+    from relaymind.orchestrator.handoff import RequestSize
+
+    gateway, run, local_loop = _parallel_run(tmp_path, monkeypatch)
+
+    async def measure(*args):
+        run.cancel_requested = True
+        return RequestSize(1, 100, "utf8_bytes")
+
+    async def branch(*args, **kwargs):
+        return None
+
+    monkeypatch.setattr(local_loop, "measure_request", measure)
+    monkeypatch.setattr(run, "_local_health_branch", branch)
+    monkeypatch.setattr(run, "_checklist_branch", branch)
+    outcome = asyncio.run(run._run_parallel(None))
+    assert outcome.state is RunState.CANCELLED
+    assert gateway.store.get_run(run.run_id).state == "cancelled"
+
+
+def test_parallel_cancel_after_branches_returns_cancelled(tmp_path, monkeypatch):
+    """RM14, AC12: a cancel after both branches finish does not start the synthesis."""
+    from relaymind.orchestrator.handoff import RequestSize
+
+    gateway, run, local_loop = _parallel_run(tmp_path, monkeypatch)
+
+    async def measure(*args):
+        return RequestSize(1, 100, "utf8_bytes")
+
+    async def local_branch(*args, **kwargs):
+        run.cancel_requested = True
+        raise asyncio.CancelledError
+
+    async def draft_branch(*args, **kwargs):
+        return None
+
+    monkeypatch.setattr(local_loop, "measure_request", measure)
+    monkeypatch.setattr(run, "_local_health_branch", local_branch)
+    monkeypatch.setattr(run, "_checklist_branch", draft_branch)
+    outcome = asyncio.run(run._run_parallel(None))
+    assert outcome.state is RunState.CANCELLED
+    assert gateway.store.get_run(run.run_id).state == "cancelled"

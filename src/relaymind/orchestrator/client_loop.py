@@ -400,6 +400,8 @@ class _ClientRun(_Run):
                 detail=f"the external request could not be prepared: {exc}",
                 reason_code=stop.reason_code,
             )
+        if self.cancel_requested:
+            return self._cancel()
         if not size.fits:
             return self._fail_context(size)
         local_boundary = self.o.clock.monotonic()
