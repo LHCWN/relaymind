@@ -1634,6 +1634,8 @@ class _Run(_SelectionMixin, _GenerationMixin, _ToolsMixin, _ConfirmationMixin, _
 
     def _clarify(self, routing: Routing) -> RunOutcome:
         """Suspend in waiting_input, or fail once the clarification rounds are spent."""
+        if self.cancel_requested:
+            return self._cancel()
         decision = routing.decision
         assert decision.clarification is not None
         if not routing.missing or not routing.missing.strip():
@@ -1858,6 +1860,8 @@ class _Run(_SelectionMixin, _GenerationMixin, _ToolsMixin, _ConfirmationMixin, _
         anything is sent (RM13). A stop the external stage could not
         resolve either does not hand off (section 4.4).
         """
+        if self.cancel_requested:
+            return self._cancel()
         if self.authority.answer_owner is not None:
             return self._fail(
                 EXTERNAL_FAILED, detail=stop.detail, reason_code=stop.reason_code, **stop.extra

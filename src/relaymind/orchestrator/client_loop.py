@@ -378,6 +378,8 @@ class _ClientRun(_Run):
 
     async def _escalate_client(self, stop: Escalation) -> RunOutcome:
         """Fall back to the external model before anything is exposed, or stop (RM04)."""
+        if self.cancel_requested:
+            return self._cancel()
         external = self.o.external
         if external is None or self.mode is ExecutionMode.LOCAL_ONLY or not stop.hand_off:
             return self._needs_external(stop)

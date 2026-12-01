@@ -410,6 +410,59 @@ def test_disconnect_cancel_wins_when_provider_consumes_cancellation(tmp_path):
     asyncio.run(scenario())
 
 
+@pytest.mark.parametrize("failure", ["budget", "runtime"])
+def test_disconnect_cancel_wins_when_provider_raises_after_cancel(tmp_path, failure):
+    """RM14/AC12/AC19: a cancel wins over a late provider budget or generic failure."""
+    from api_helpers import make_app
+    from relaymind.api.native import NativeSettings
+    from relaymind.orchestrator.budgets import BudgetExceededError
+    from test_chat_disconnect_cancel import chat_client, until
+
+    async def scenario():
+        gateway = build_gateway(
+            tmp_path,
+            [route_turn("check-service-health"), *health_tail()[:-1]],
+            performance=PerformanceSettings(answer_stream="live", early_headers=True),
+        )
+        original = gateway.adapter.generate
+        entered = asyncio.Event()
+
+        async def generate(request):
+            if not request.generation_id.endswith("_final"):
+                async for event in original(request):
+                    yield event
+                return
+            yield TextDelta(STAGING_OK + " ")
+            entered.set()
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                task = asyncio.current_task()
+                assert task is not None
+                task.uncancel()
+                gateway.clock.advance(1000)
+                if failure == "budget":
+                    raise BudgetExceededError("active_seconds", 1) from None
+                raise RuntimeError("provider failed after cancel") from None
+
+        gateway.adapter.generate = generate
+        client = chat_client(
+            make_app(gateway, native=NativeSettings(heartbeat_seconds=0.01)), stream=True
+        ).start()
+        await asyncio.wait_for(entered.wait(), 1)
+        await until(lambda: any(STAGING_OK.encode() in m.get("body", b"") for m in client.sent))
+        await client.leave()
+        run_id = gateway.adapter.requests[0].generation_id.split("_gen")[0]
+        record = gateway.store.get_run(run_id)
+        events = gateway.store.events(record.run_id)
+        assert record.state == "cancelled", (record.state, record.error_code)
+        assert not of_type(events, "run.failed")
+        assert of_type(events, "model.finished")[-1].payload["error"]["code"] == "cancelled"
+        assert len(gateway.adapter.cancelled) == 1
+
+    asyncio.run(scenario())
+
+
 @pytest.mark.parametrize(
     "bounds, expected_budget, expected_reason",
     [

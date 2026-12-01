@@ -550,3 +550,76 @@ def test_native_cancel_during_a_write_answers_cancelled_and_keeps_the_outcome(tm
     finished = delete_finished(events)
     assert finished.payload["result"]["status"] == "unknown_outcome"
     assert len(handler.calls) == 1
+
+
+def test_escalation_after_a_cancel_returns_cancelled(tmp_path, monkeypatch):
+    """RM14, AC12: a requested cancel beats a local failure that would hand off."""
+    from relaymind.orchestrator.local_loop import Escalation, _Run
+
+    gateway = build_gateway(tmp_path, [], external_turns=[])
+    run = _Run(gateway.orchestrator, user("hello"), None, None)
+    run.open()
+    run.cancel_requested = True
+
+    async def no_handoff(*args, **kwargs):
+        raise AssertionError("handoff after cancel")
+
+    def no_needs_external(stop):
+        raise AssertionError("needs_external after cancel")
+
+    monkeypatch.setattr(run, "_hand_off", no_handoff)
+    monkeypatch.setattr(run, "_needs_external", no_needs_external)
+    outcome = asyncio.run(run._escalate(Escalation("capability_missing", "test", hand_off=True)))
+    assert outcome.state is RunState.CANCELLED
+    assert gateway.store.get_run(run.run_id).state == "cancelled"
+
+
+def test_client_escalation_after_a_cancel_returns_cancelled(tmp_path, monkeypatch):
+    """RM14, AC12: a client-owned escalation does not measure or move after cancel."""
+    from relaymind.orchestrator.client_loop import ToolOffer, _ClientRun
+    from relaymind.orchestrator.local_loop import Escalation
+
+    gateway = build_gateway(tmp_path, [], external_turns=[])
+    run = _ClientRun(
+        gateway.orchestrator,
+        user("hello"),
+        ToolOffer(),
+        None,
+        "relaymind-client-tools",
+        None,
+    )
+    run.open()
+    run.cancel_requested = True
+    monkeypatch.setattr(run.meter, "external_room", lambda: None)
+
+    async def no_measure(*args, **kwargs):
+        raise AssertionError("external measure after cancel")
+
+    monkeypatch.setattr(run, "_measure", no_measure)
+    outcome = asyncio.run(
+        run._escalate_client(Escalation("capability_missing", "test", hand_off=True))
+    )
+    assert outcome.state is RunState.CANCELLED
+    assert gateway.store.get_run(run.run_id).state == "cancelled"
+
+
+def test_clarification_after_a_cancel_returns_cancelled(tmp_path):
+    """RM14, AC12: a cancel beats a clarification wait."""
+    from relaymind.orchestrator.local_loop import _Run
+    from relaymind.orchestrator.route_decision import Language, Route, RouteDecision
+    from relaymind.orchestrator.router import Routing
+
+    gateway = build_gateway(tmp_path, [])
+    run = _Run(gateway.orchestrator, user("hello"), None, None)
+    run.open()
+    run.cancel_requested = True
+    decision = RouteDecision(
+        route=Route.CLARIFY,
+        skill_id=None,
+        language=Language.EN,
+        reason_code="missing_input",
+        clarification="Which service?",
+    )
+    outcome = run._clarify(Routing(decision, missing="service"))
+    assert outcome.state is RunState.CANCELLED
+    assert gateway.store.get_run(run.run_id).state == "cancelled"
