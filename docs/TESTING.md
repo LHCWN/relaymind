@@ -49,6 +49,27 @@ marker when the test drops below 10 seconds; the gap keeps a run near the line
 from churning the marker. The Windows job runs the same tests slower, so the
 Ubuntu job is the reference. The fast local subset leaves those tests out.
 
+### Timing-sensitive tests
+
+A loaded runner, a parallel worker, or a slow file system must never change a
+test's verdict. Inject `FakeClock` (or the production clock parameter) and
+assert the recorded duration, not the wall-clock duration of the test process;
+do not use `asyncio.sleep` as synchronization. A real sleep may remain where
+the test proves an external timeout, but the assertion reads the injected
+clock. File-system stress tests that need real operations keep a generous
+per-test timeout instead of a tight one.
+
+### A failed master run
+
+Read the failed job and its annotations before rerunning. A cancelled job with
+`The job was not acquired by Runner of type hosted` is GitHub capacity, not a
+test failure: rerun that job. A failed step is a real failure until its test or
+harness is fixed; do not add a retry that hides it. The OpenClaw host lifecycle
+keeps its per-command timeout and the overall lifecycle budget in the JSON
+export, so a `timed_out` step names the bound that was hit; the budget also
+keeps time to write the export before the step deadline, and a timed-out host
+process tree is stopped before the export.
+
 ### Optional coverage
 
 Coverage is a diagnostic, not a quality gate. It is not part of the default

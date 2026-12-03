@@ -115,7 +115,9 @@ jobs:
 
       - name: Test
         # Parallel workers, one test file per worker at a time; on Windows the
-        # single-process run took about 29 minutes.
+        # single-process run took about 29 minutes. The bound turns a hung
+        # test into a fast failure instead of the 60-minute job timeout.
+        timeout-minutes: 45
         run: pytest -n auto --dist loadfile --durations=30 --junitxml=ci-evidence/core-tests.xml
 
       - uses: actions/upload-artifact@v4
@@ -179,6 +181,7 @@ jobs:
 
       - name: Plugin tests
         working-directory: integrations/openclaw
+        timeout-minutes: 15
         run: npm test
 
       - name: Release artifact
@@ -225,6 +228,7 @@ jobs:
       # blocked capture (exit 0); harness/fixture errors must fail the job.
       # Typical 50–100 s; tier deadline 180 s, plus 60 s for cleanup/export.
       - name: Transport, plugin, and artifact tiers
+        timeout-minutes: 25
         run: >
           pytest tests/test_asset_whole_task_host_config.py tests/test_asset_whole_task_inputs.py
           tests/test_openclaw_host_transport.py tests/test_openclaw_plugin.py
@@ -254,10 +258,19 @@ jobs:
           --durations=30 --junitxml=ci-evidence/openclaw-tests.xml
 
       - name: Pinned host lifecycle (install, inspect, round trips, removal)
+        # The Windows runner spends 200-220 s in the host's npm install alone
+        # (about 30 s on Linux and macOS), so its per-command bound is wider.
+        # The 19-minute lifecycle budget keeps a minute under this 20-minute
+        # step for Python startup and the export, even if cleanup stalls.
+        timeout-minutes: 20
+        env:
+          HOST_TIMEOUT: ${{ matrix.os == 'windows-latest' && '600' || '300' }}
         run: |
           tarball="release/openclaw/$(node -p "require('./release/openclaw/release.json').filename")"
           python scripts/openclaw_install_check.py --tarball "$tarball" \
             --out "ci-evidence/openclaw-install-check-${{ matrix.os }}.json" \
+            --timeout "$HOST_TIMEOUT" \
+            --budget 1140 \
             --label "GitHub Actions ${{ matrix.os }} runner, Node $(node --version)" \
             -- node integrations/openclaw/node_modules/openclaw/openclaw.mjs
 

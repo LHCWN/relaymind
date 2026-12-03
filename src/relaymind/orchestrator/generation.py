@@ -201,7 +201,7 @@ class _GenerationMixin(_RunHost):
 
         def check_live() -> None:
             task = asyncio.current_task()
-            if task is not None and task.cancelling():
+            if self.cancel_requested or (task is not None and task.cancelling()):
                 raise asyncio.CancelledError
             if self.o.clock.monotonic() - started >= limit:
                 raise TimeoutError
@@ -278,7 +278,7 @@ class _GenerationMixin(_RunHost):
                                 self._cancel_call(call_id)
                                 break
             task = asyncio.current_task()
-            if task is not None and task.cancelling():
+            if self.cancel_requested or (task is not None and task.cancelling()):
                 # A provider that ignored the cancel answered late. Its
                 # result is dropped: it proposes, runs, and publishes
                 # nothing (spec 0.19 section 7.4).
@@ -316,7 +316,7 @@ class _GenerationMixin(_RunHost):
             # The trace names the limit that bounded this generation, local
             # or external, not always local time (RM03, RM16).
             task = asyncio.current_task()
-            if task is not None and task.cancelling():
+            if self.cancel_requested or (task is not None and task.cancelling()):
                 failure = GenerationFailed(code="cancelled", message="model generation interrupted")
                 raise asyncio.CancelledError from None
             deadline_missed = placement.deadline_seconds is not None
@@ -334,10 +334,18 @@ class _GenerationMixin(_RunHost):
                 failure = GenerationFailed(code="time_budget", message=f"{exhausted.budget} spent")
             self._cancel_call(call_id)
         except BudgetExceededError as exc:
+            task = asyncio.current_task()
+            if self.cancel_requested or (task is not None and task.cancelling()):
+                failure = GenerationFailed(code="cancelled", message="model generation interrupted")
+                raise asyncio.CancelledError from None
             exhausted = exc
             failure = GenerationFailed(code="time_budget", message=f"{exc.budget} spent")
             self._cancel_call(call_id)
         except Exception as exc:
+            task = asyncio.current_task()
+            if self.cancel_requested or (task is not None and task.cancelling()):
+                failure = GenerationFailed(code="cancelled", message="model generation interrupted")
+                raise asyncio.CancelledError from None
             failure = GenerationFailed(code="interrupted", message="model generation interrupted")
             if gate is None or gating or isinstance(exc, _PublicationFailure):
                 raise
@@ -390,6 +398,9 @@ class _GenerationMixin(_RunHost):
                     else {"code": failure.code, "message": self.scrub(failure.message)},
                 },
             )
+        task = asyncio.current_task()
+        if self.cancel_requested or (task is not None and task.cancelling()):
+            raise asyncio.CancelledError
         if exhausted is not None:
             raise exhausted
         if deadline_missed:

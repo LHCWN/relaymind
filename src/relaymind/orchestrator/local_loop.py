@@ -1279,6 +1279,10 @@ class _Run(_SelectionMixin, _GenerationMixin, _ToolsMixin, _ConfirmationMixin, _
         # (RM14). The parallel workflow has two at once (spec 0.25).
         self.generating: dict[str, ModelAdapter] = {}
         self.cancel_asked: set[str] = set()
+        # A user cancel outranks a failure the provider or a late budget
+        # check reports after it, even when the provider consumes the task
+        # cancellation (RM14, AC12, spec 0.19 section 7.4).
+        self.cancel_requested = False
         # The parallel workflow of this run, once it started (spec 0.25), and
         # the branch the tool events of the local branch are traced under.
         self.workflow: _Workflow | None = None
@@ -1608,6 +1612,8 @@ class _Run(_SelectionMixin, _GenerationMixin, _ToolsMixin, _ConfirmationMixin, _
             return await self._escalate(
                 Escalation(exceeded.reason_code, str(exceeded), budget=exceeded.budget)
             )
+        if self.cancel_requested:
+            return self._cancel()
         self.move(
             RunState.COMPLETED,
             event=(
@@ -1628,6 +1634,8 @@ class _Run(_SelectionMixin, _GenerationMixin, _ToolsMixin, _ConfirmationMixin, _
 
     def _clarify(self, routing: Routing) -> RunOutcome:
         """Suspend in waiting_input, or fail once the clarification rounds are spent."""
+        if self.cancel_requested:
+            return self._cancel()
         decision = routing.decision
         assert decision.clarification is not None
         if not routing.missing or not routing.missing.strip():
@@ -1706,8 +1714,27 @@ class _Run(_SelectionMixin, _GenerationMixin, _ToolsMixin, _ConfirmationMixin, _
 
         return await self._guarded(route)
 
+    def _cancel(self) -> RunOutcome:
+        """End the run as cancelled; a requested cancel outranks a later failure."""
+        self.record = self.o.machine.get(self.run_id)
+        if RunState(self.record.state) in TERMINAL_STATES:
+            return RunOutcome(self.run_id, RunState(self.record.state), decision=self.decision)
+        payload = self._selector_payload(
+            EventType.RUN_CANCELLED, {"reason": CANCEL_REQUESTED, **self._summary()}
+        )
+        self.record = self.o.machine.cancel(
+            self.run_id,
+            self.record.version,
+            reason=CANCEL_REQUESTED,
+            event=(EventType.RUN_CANCELLED, GATEWAY_ACTOR, payload),
+        )
+        self._selector_persisted(EventType.RUN_CANCELLED)
+        return RunOutcome(self.run_id, RunState.CANCELLED, decision=self.decision)
+
     def _fail(self, error_code: str, *, detail: str, **extra: Any) -> RunOutcome:
         """End the run as failed with error_code and its run.failed event."""
+        if self.cancel_requested:
+            return self._cancel()
         self.move(
             RunState.FAILED,
             error_code=error_code,
@@ -1745,6 +1772,8 @@ class _Run(_SelectionMixin, _GenerationMixin, _ToolsMixin, _ConfirmationMixin, _
         return self._fail(WORKFLOW_UNAVAILABLE, detail=detail, reason_code=PARALLEL_WORKFLOW)
 
     def _needs_external(self, stop: Escalation) -> RunOutcome:
+        if self.cancel_requested:
+            return self._cancel()
         self.move(
             RunState.FAILED,
             error_code=NEEDS_EXTERNAL,
@@ -1787,20 +1816,12 @@ class _Run(_SelectionMixin, _GenerationMixin, _ToolsMixin, _ConfirmationMixin, _
             self.record = self.o.machine.get(self.run_id)
             if RunState(self.record.state) in TERMINAL_STATES:
                 return
-            if isinstance(exc, asyncio.CancelledError):
+            if isinstance(exc, asyncio.CancelledError) or self.cancel_requested:
                 # A cancel that reaches the task, from the native cancel,
                 # a chat disconnect, or the event loop, is a cancel
-                # request (spec 0.17 sections 7.4 and 8).
-                payload = self._selector_payload(
-                    EventType.RUN_CANCELLED, {"reason": CANCEL_REQUESTED, **self._summary()}
-                )
-                self.record = self.o.machine.cancel(
-                    self.run_id,
-                    self.record.version,
-                    reason=CANCEL_REQUESTED,
-                    event=(EventType.RUN_CANCELLED, GATEWAY_ACTOR, payload),
-                )
-                self._selector_persisted(EventType.RUN_CANCELLED)
+                # request (spec 0.17 sections 7.4 and 8). A request cancel
+                # also outranks a failure the provider reports after it.
+                self._cancel()
                 return
             self.move(
                 RunState.FAILED,
@@ -1839,6 +1860,8 @@ class _Run(_SelectionMixin, _GenerationMixin, _ToolsMixin, _ConfirmationMixin, _
         anything is sent (RM13). A stop the external stage could not
         resolve either does not hand off (section 4.4).
         """
+        if self.cancel_requested:
+            return self._cancel()
         if self.authority.answer_owner is not None:
             return self._fail(
                 EXTERNAL_FAILED, detail=stop.detail, reason_code=stop.reason_code, **stop.extra
@@ -1978,6 +2001,8 @@ class _Run(_SelectionMixin, _GenerationMixin, _ToolsMixin, _ConfirmationMixin, _
         anything is sent. extra adds payload fields to handoff.started.
         prefetch runs the skill's declared calls first (RM29).
         """
+        if self.cancel_requested:
+            return self._cancel()
         try:
             if capabilities is None:
                 capabilities = await external.adapter.capabilities()
@@ -1992,6 +2017,8 @@ class _Run(_SelectionMixin, _GenerationMixin, _ToolsMixin, _ConfirmationMixin, _
                 detail=f"the external request could not be prepared: {exc}",
                 reason_code=stop.reason_code,
             )
+        if self.cancel_requested:
+            return self._cancel()
         if not size.fits:
             return self._fail_context(size)
         local_boundary = self.o.clock.monotonic()
@@ -2099,6 +2126,8 @@ class _Run(_SelectionMixin, _GenerationMixin, _ToolsMixin, _ConfirmationMixin, _
                 reason_code=stop.reason_code,
                 budget=exceeded.budget,
             )
+        if self.cancel_requested:
+            return self._cancel()
         self.move(
             RunState.COMPLETED,
             event=(
@@ -2219,6 +2248,8 @@ class _Run(_SelectionMixin, _GenerationMixin, _ToolsMixin, _ConfirmationMixin, _
         one branch cancels the other, and the calls of both stay in the
         inventory of the terminal event (section 12.1).
         """
+        if self.cancel_requested:
+            return self._cancel()
         external = self.o.external
         if external is None:
             raise Escalation(PARALLEL_WORKFLOW, "no external model is configured", hand_off=False)
@@ -2254,6 +2285,8 @@ class _Run(_SelectionMixin, _GenerationMixin, _ToolsMixin, _ConfirmationMixin, _
                 detail=f"the draft request could not be measured: {exc}",
                 reason_code=PARALLEL_WORKFLOW,
             )
+        if self.cancel_requested:
+            return self._cancel()
         if not size.fits:
             return self._fail_context(size)
         self.move(RunState.PARALLEL_RUNNING)
@@ -2279,6 +2312,8 @@ class _Run(_SelectionMixin, _GenerationMixin, _ToolsMixin, _ConfirmationMixin, _
                 for task in unfinished:
                     task.cancel()
                 await asyncio.gather(*unfinished, return_exceptions=True)
+        if self.cancel_requested:
+            return self._cancel()
         failed = self._failed_branch(local, draft)
         if failed is not None:
             return failed
@@ -2499,6 +2534,9 @@ def _stop(run: _Run, task: "asyncio.Task[Any]") -> None:
     first, and the adapter is asked while it still knows the generation
     (task.cancel() tears its stream down).
     """
+    # Record the request before the provider sees it: a provider that
+    # consumes the task cancellation must not turn this run into a failure.
+    run.cancel_requested = True
     run.cancel_generation()
     task.cancel()
 
