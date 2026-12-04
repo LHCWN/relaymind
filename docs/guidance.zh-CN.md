@@ -164,7 +164,7 @@ openclaw skills info <name> --json        # filePath 是该技能的 SKILL.md，
 
 这只是预热。能选哪些由每个请求中的列表决定，它可能因智能体和会话而不同。用技能名 `identity.package_id` 匹配已索引的记录。插件会发送每个技能的 SHA-256，所以技能的 `content_hash` 是其 `SKILL.md` 的哈希，正文变化时它也会变化。文件大于 1 MiB 的技能没有这个哈希，其 `content_hash` 只覆盖发送的描述（经过截断和脱敏）。
 
-对于 MCP 工具，请求中的 `input_schema` 是占位符 `{"type":"object"}`，因为 OpenClaw 的 `mcp probe` 只列出名称。需要真实 schema 的选择器要自己用 `tools/list` 询问服务器；`openclaw mcp show` 会显示如何连接它们。
+对于 MCP 工具，当插件的工具文件带有真实 schema 时（写在 `input_schema`、`inputSchema` 或 `parameters` 下），请求中的 `input_schema` 就是主机暴露的真实 JSON Schema；没有时才是占位符 `{"type":"object"}`。插件会将其作为 `input_schema` 转发，网关据此重新计算 `schema_hash`，所以真实 schema 变化会改变记录和选择器同步的配对。
 
 ## 让选择器保持同步
 
@@ -193,7 +193,7 @@ openclaw skills info <name> --json        # filePath 是该技能的 SKILL.md，
 - “可检索”和“所有可选特征都已完成”是不同的状态。只要有提供的配对你还不认识，就响应 `not_ready` 或 `:partial` 响应：网关只在这两种响应之后同步，所以不加标记地只对一部分排序会让未知配对得不到同步。你已认识、仍在建立索引的配对，可以用已有的特征排序，并让 `mechanism` 和 `score_kind` 以 `:early` 结尾（规范 0.73）；网关不会为它启动同步。同时保存一个资产的多个版本是计划中的内容，尚不属于契约。
 - 网关不缓存你的排序。它在每个请求中都询问你，所以在你发布新特征之后，相同的请求可能得到新的响应。
 - 按当前选择请求中的描述排序。同一个文件哈希可能带着与之前不同的截短或脱敏描述。`b54416b` 及之后版本的 asset-router 对这样的提供响应 `not_ready`，并在 `find_missing` 中报告该配对，于是网关上传当前记录，这算作有进展。网关只记住你为每个资产最后接受的记录，所以切换回较早的版本或描述也算作有进展。只为每个资产保存一个版本的选择器会在每次这样的切换时重新建立索引。
-- 工具记录的 `input_schema` 是占位符 `{"type":"object"}`，其 `schema_hash` 固定不变，所以它不能告诉你真实工具的 schema 何时变化。真实的 MCP schema 需要单独的契约扩展。
+- 工具记录的 `input_schema` 是工具文件中的真实 schema，主机没有时才是占位符 `{"type":"object"}`；`schema_hash` 是它的规范摘要。真实 schema 变化会改变配对。
 
 ### 告诉选择器一轮用了什么
 
@@ -268,11 +268,11 @@ openclaw skills info <name> --json        # filePath 是该技能的 SKILL.md，
 
 ## 添加 MCP 工具
 
-OpenClaw 的 Tool Search 默认已把 MCP 工具的 schema 排除在请求之外，所以工具占用的上下文很少。插件可以拒绝工具调用，但 OpenClaw 的插件 API 不向它提供主机的工具列表，所以引导功能从插件的 `toolsFile` 获取工具，它是一个 `{"name","description"}` 的 JSON 列表。
+OpenClaw 的 Tool Search 默认已把 MCP 工具的 schema 排除在请求之外，所以工具占用的上下文很少。插件可以拒绝工具调用，但 OpenClaw 的插件 API 不向它提供主机的工具列表，所以引导功能从插件的 `toolsFile` 获取工具，它是一个 `{"name","description","input_schema"?}` 的 JSON 列表。schema 也可以写成 `inputSchema` 或 `parameters`；插件会将其作为 `input_schema` 转发。
 
-`relaymind openclaw guidance --tools-file PATH` 根据 `openclaw mcp probe --json` 写入这个文件，该命令会连接 `mcp.servers` 中的每个服务器并应用其工具过滤器。服务器变化后请重新运行。如果有服务器没有响应，则不做任何更改，因为列表不完整会让缺失的工具不受严格限制。
+`relaymind openclaw guidance --tools-file PATH` 根据 `openclaw mcp probe --json` 写入这个文件，该命令会连接 `mcp.servers` 中的每个服务器并应用其工具过滤器。服务器变化后请重新运行。探测结果中带真实 schema 的工具会保留该 schema；只有名称的工具没有 schema，会使用占位符。如果有服务器没有响应，则不做任何更改，因为列表不完整会让缺失的工具不受严格限制。
 
-OpenClaw 的列表只有名称，例如 `weather__get_weather`，这样的工具只按名称中的词匹配。在文件中添加 `description` 可以提高匹配效果，重新运行时会保留。来自其他地方（例如 mcporter）的工具不在 `mcp.servers` 中，需要手动添加，不要带命令写入的 `generated` 字段，这样重新运行时也会保留。
+OpenClaw 的列表只有名称，例如 `weather__get_weather`，这样的工具只按名称中的词匹配。在文件中添加 `description` 可以提高匹配效果；知道工具的属性时也可以添加 `input_schema`，例如 `{"type":"object","properties":{"city":{"type":"string"}},"required":["city"]}`，重新运行时两者都会保留。来自其他地方（例如 mcporter）的工具不在 `mcp.servers` 中，需要手动添加，不要带命令写入的 `generated` 字段，这样重新运行时也会保留。
 
 推荐目录中的工具通过元数据导入进入。`content_hash` 是 `original_path` 处文件的 SHA-256，`schema_hash` 是 `input_schema` 的规范摘要（[schema](../src/relaymind/assets/schemas/asset_metadata_import.v1.json)）：
 

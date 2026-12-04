@@ -9,7 +9,7 @@ import { dirname, join, sep } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // @ts-expect-error plain JavaScript without declarations
-import plugin, { parseConfig, parseFrontmatter, readSkillInfo, buildHint, newOffer, fitBody, readHead, hostCall } from "../guidance-plugin/index.js";
+import plugin, { ask, parseConfig, parseFrontmatter, readSkillInfo, buildHint, newOffer, fitBody, readHead, hostCall } from "../guidance-plugin/index.js";
 
 let dir: string;
 const logs: string[] = [];
@@ -258,6 +258,191 @@ describe("the guidance hook", () => {
     expect(result.prependContext).toContain("github__add_comment");
     expect(result.prependContext).not.toContain("Add a comment");
     expect(result.prependContext).toContain("tool_search");
+  });
+
+  it.each([
+    ["inputSchema", "inputSchema"],
+    ["input_schema", "input_schema"],
+    ["parameters", "parameters"],
+  ])("forwards a tool's real schema from %s", async (field, _label) => {
+    const schema = {
+      type: "object",
+      properties: { repository: { type: "string" } },
+      required: ["repository"],
+    };
+    const toolsFile = join(dir, "tools.json");
+    writeFileSync(toolsFile, JSON.stringify([
+      { name: "github__add_comment", description: "Add a comment", [field]: schema },
+    ]));
+    const fetcher = gateway(picks([]));
+    vi.stubGlobal("fetch", fetcher);
+    const { handlers } = load({ toolsFile }, []);
+    await handlers.before_prompt_build(EVENT, CTX);
+    const body = JSON.parse(String(fetcher.mock.calls[0]![1].body));
+    expect(body.assets[0]).toEqual({
+      name: "github__add_comment",
+      kind: "mcp_tool",
+      description: "Add a comment",
+      input_schema: schema,
+    });
+  });
+
+  it("ignores a malformed schema key when another key holds a valid schema", async () => {
+    const schema = {
+      type: "object",
+      properties: { repository: { type: "string" } },
+      required: ["repository"],
+    };
+    const toolsFile = join(dir, "tools.json");
+    writeFileSync(toolsFile, JSON.stringify([
+      {
+        name: "github__add_comment",
+        description: "Add a comment",
+        input_schema: "not a schema",
+        inputSchema: schema,
+      },
+    ]));
+    const fetcher = gateway(picks([]));
+    vi.stubGlobal("fetch", fetcher);
+    const { handlers } = load({ toolsFile }, []);
+    await handlers.before_prompt_build(EVENT, CTX);
+    const body = JSON.parse(String(fetcher.mock.calls[0]![1].body));
+    expect(body.assets[0].input_schema).toEqual(schema);
+  });
+});
+
+// A gateway older than the real tool schema field refuses it like the file fields.
+describe("a gateway that refuses real tool schemas", () => {
+  it("sends the request once more without them and keeps the hint", async () => {
+    const schema = { type: "object", properties: { city: { type: "string" } } };
+    const toolsFile = join(dir, "tools.json");
+    writeFileSync(toolsFile, JSON.stringify([
+      { name: "weather", description: "Current weather", inputSchema: schema },
+    ]));
+    const fetcher = vi.fn(async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body));
+      const refused = body.assets.some((a: object) => "input_schema" in a);
+      return refused
+        ? new Response(JSON.stringify({ error: { code: "invalid_request" } }), { status: 400 })
+        : new Response(JSON.stringify({
+          ...picks([]),
+          decision: "picks",
+          picks: [{ name: "weather", kind: "mcp_tool" }],
+        }), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetcher);
+    const { handlers } = load({ toolsFile }, []);
+    const result = await handlers.before_prompt_build(EVENT, CTX);
+    expect(result.prependContext).toContain("weather");
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    const second = JSON.parse(String(fetcher.mock.calls[1]![1].body));
+    expect(second.assets[0]).toEqual({
+      name: "weather",
+      kind: "mcp_tool",
+      description: "Current weather",
+    });
+    expect(logs.some((m) => m.startsWith("info ") && m.includes("tool schemas"))).toBe(true);
+  });
+
+  it("retries without schemas, then without file fields when both are refused", async () => {
+    const path = skill("pdf-merge", "Merge pdf documents");
+    const schema = { type: "object", properties: { city: { type: "string" } } };
+    const toolsFile = join(dir, "tools.json");
+    writeFileSync(toolsFile, JSON.stringify([
+      { name: "weather", description: "Current weather", inputSchema: schema },
+    ]));
+    const answer = {
+      ...picks([]),
+      decision: "picks",
+      picks: [
+        { name: "pdf-merge", kind: "skill" },
+        { name: "weather", kind: "mcp_tool" },
+      ],
+    };
+    const fetcher = vi.fn(async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body));
+      const files = body.assets.some((a: object) => ["content_hash", "path", "size_bytes"].some((key) => key in a));
+      const schemas = body.assets.some((a: object) => "input_schema" in a);
+      return files || schemas
+        ? new Response(JSON.stringify({ error: { code: "invalid_request" } }), { status: 400 })
+        : new Response(JSON.stringify(answer), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetcher);
+    const { handlers } = load({ toolsFile }, [entry("pdf-merge", path)]);
+    const result = await handlers.before_prompt_build(EVENT, CTX);
+    expect(result.prependContext).toContain("pdf-merge");
+    expect(result.prependContext).toContain("weather");
+    expect(fetcher).toHaveBeenCalledTimes(3);
+    const attempts = fetcher.mock.calls.map((call) => JSON.parse(String(call[1]!.body)));
+    expect(attempts[0]!.assets[0].content_hash).toBeDefined();
+    expect(attempts[0]!.assets[1].input_schema).toEqual(schema);
+    expect(attempts[1]!.assets[0].content_hash).toBeDefined();
+    expect(attempts[1]!.assets[1].input_schema).toBeUndefined();
+    expect(attempts[2]!.assets[0].content_hash).toBeUndefined();
+    expect("input_schema" in attempts[2]!.assets[1]).toBe(false);
+    expect(logs.some((m) => m.startsWith("info ") && m.includes("tool schemas"))).toBe(true);
+    expect(logs.some((m) => m.startsWith("info ") && m.includes("file fields"))).toBe(true);
+  });
+
+  it("uses the retry fit when deciding whether file fields remain", async () => {
+    const skill = {
+      name: "pdf-merge",
+      kind: "skill",
+      description: "Merge pdf documents",
+      content_hash: "a".repeat(64),
+      path: "/a/SKILL.md",
+      size_bytes: 10,
+    };
+    const tool = {
+      name: "weather",
+      kind: "mcp_tool",
+      description: "Current weather",
+      input_schema: {
+        type: "object",
+        description: "x".repeat(1000),
+        properties: { city: { type: "string" } },
+      },
+    };
+    const body = { schema_version: 1, task_text: "merge", assets: [skill, tool] };
+    const withoutFiles = { ...body, assets: [{ name: skill.name, kind: skill.kind, description: skill.description }, tool] };
+    const withoutSchema = {
+      ...body,
+      assets: [skill, { name: tool.name, kind: tool.kind, description: tool.description }],
+    };
+    const limit = Buffer.byteLength(JSON.stringify(withoutSchema)) + 10;
+    expect(Buffer.byteLength(JSON.stringify(withoutFiles))).toBeGreaterThan(limit);
+    const fetcher = vi.fn(async (_url: string, init: RequestInit) => {
+      const sent = JSON.parse(String(init.body));
+      const files = sent.assets.some((a: object) => "content_hash" in a);
+      const schemas = sent.assets.some((a: object) => "input_schema" in a);
+      return files || schemas
+        ? new Response(JSON.stringify({ error: { code: "invalid_request" } }), { status: 400 })
+        : new Response(JSON.stringify({ picks: [] }), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetcher);
+    const files = { send: true };
+    const schemas = { send: true };
+    await ask(
+      { origin: "http://127.0.0.1:8080", timeoutMs: 5000 },
+      "app-token",
+      "merge",
+      "",
+      [skill, tool],
+      files,
+      schemas,
+      logger,
+      limit,
+    );
+    expect(fetcher).toHaveBeenCalledTimes(3);
+    const attempts = fetcher.mock.calls.map((call) => JSON.parse(String(call[1]!.body)));
+    expect(attempts[0]!.assets[0].content_hash).toBeUndefined();
+    expect(attempts[0]!.assets[1].input_schema).toBeDefined();
+    expect(attempts[1]!.assets[0].content_hash).toBeDefined();
+    expect(attempts[1]!.assets[1].input_schema).toBeUndefined();
+    expect(attempts[2]!.assets[0].content_hash).toBeUndefined();
+    expect(attempts[2]!.assets[1].input_schema).toBeUndefined();
+    expect(files.send).toBe(false);
+    expect(schemas.send).toBe(false);
   });
 });
 
