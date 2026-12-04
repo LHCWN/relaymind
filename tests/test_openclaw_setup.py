@@ -780,6 +780,36 @@ def test_a_probe_can_supply_real_tool_schemas(host, plugin, tmp_path, monkeypatc
     ]
 
 
+def test_a_probe_object_may_have_no_description(host, plugin, tmp_path, monkeypatch):
+    schema = {"type": "object", "properties": {"query": {"type": "string"}}}
+    monkeypatch.setenv(
+        "STUB_PROBE",
+        json.dumps(
+            {
+                "servers": {"weather": {"tools": 1}},
+                "tools": [
+                    {
+                        "name": "weather__search",
+                        "description": None,
+                        "inputSchema": schema,
+                    }
+                ],
+                "diagnostics": [],
+            }
+        ),
+    )
+    path = tmp_path / "tools.json"
+    assert run(host, plugin, Out(), tools_file=path) == 0
+    assert json.loads(path.read_text("utf-8")) == [
+        {
+            "name": "weather__search",
+            "description": "",
+            "inputSchema": schema,
+            "generated": True,
+        }
+    ]
+
+
 def test_a_tools_file_it_is_not_allowed_to_read_is_refused(host, plugin, tmp_path, monkeypatch):
     path = tmp_path / "tools.json"
 

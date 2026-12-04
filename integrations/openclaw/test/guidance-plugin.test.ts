@@ -286,6 +286,29 @@ describe("the guidance hook", () => {
       input_schema: schema,
     });
   });
+
+  it("ignores a malformed schema key when another key holds a valid schema", async () => {
+    const schema = {
+      type: "object",
+      properties: { repository: { type: "string" } },
+      required: ["repository"],
+    };
+    const toolsFile = join(dir, "tools.json");
+    writeFileSync(toolsFile, JSON.stringify([
+      {
+        name: "github__add_comment",
+        description: "Add a comment",
+        input_schema: "not a schema",
+        inputSchema: schema,
+      },
+    ]));
+    const fetcher = gateway(picks([]));
+    vi.stubGlobal("fetch", fetcher);
+    const { handlers } = load({ toolsFile }, []);
+    await handlers.before_prompt_build(EVENT, CTX);
+    const body = JSON.parse(String(fetcher.mock.calls[0]![1].body));
+    expect(body.assets[0].input_schema).toEqual(schema);
+  });
 });
 
 // A gateway older than the real tool schema field refuses it like the file fields.
@@ -319,6 +342,46 @@ describe("a gateway that refuses real tool schemas", () => {
       description: "Current weather",
     });
     expect(logs.some((m) => m.startsWith("info ") && m.includes("tool schemas"))).toBe(true);
+  });
+
+  it("retries without schemas, then without file fields when both are refused", async () => {
+    const path = skill("pdf-merge", "Merge pdf documents");
+    const schema = { type: "object", properties: { city: { type: "string" } } };
+    const toolsFile = join(dir, "tools.json");
+    writeFileSync(toolsFile, JSON.stringify([
+      { name: "weather", description: "Current weather", inputSchema: schema },
+    ]));
+    const answer = {
+      ...picks([]),
+      decision: "picks",
+      picks: [
+        { name: "pdf-merge", kind: "skill" },
+        { name: "weather", kind: "mcp_tool" },
+      ],
+    };
+    const fetcher = vi.fn(async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body));
+      const files = body.assets.some((a: object) => ["content_hash", "path", "size_bytes"].some((key) => key in a));
+      const schemas = body.assets.some((a: object) => "input_schema" in a);
+      return files || schemas
+        ? new Response(JSON.stringify({ error: { code: "invalid_request" } }), { status: 400 })
+        : new Response(JSON.stringify(answer), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetcher);
+    const { handlers } = load({ toolsFile }, [entry("pdf-merge", path)]);
+    const result = await handlers.before_prompt_build(EVENT, CTX);
+    expect(result.prependContext).toContain("pdf-merge");
+    expect(result.prependContext).toContain("weather");
+    expect(fetcher).toHaveBeenCalledTimes(3);
+    const attempts = fetcher.mock.calls.map((call) => JSON.parse(String(call[1]!.body)));
+    expect(attempts[0]!.assets[0].content_hash).toBeDefined();
+    expect(attempts[0]!.assets[1].input_schema).toEqual(schema);
+    expect(attempts[1]!.assets[0].content_hash).toBeDefined();
+    expect(attempts[1]!.assets[1].input_schema).toBeUndefined();
+    expect(attempts[2]!.assets[0].content_hash).toBeUndefined();
+    expect("input_schema" in attempts[2]!.assets[1]).toBe(false);
+    expect(logs.some((m) => m.startsWith("info ") && m.includes("tool schemas"))).toBe(true);
+    expect(logs.some((m) => m.startsWith("info ") && m.includes("file fields"))).toBe(true);
   });
 });
 

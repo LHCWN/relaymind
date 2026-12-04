@@ -456,6 +456,8 @@ def _probed_entries(code: int, out: str, err_text: str) -> list[dict] | str:
         if not isinstance(tool, dict) or not isinstance(tool.get("name"), str):
             return "the host's MCP list could not be read"
         description = tool.get("description", "")
+        if description is None:
+            description = ""
         if not isinstance(description, str):
             return "the host's MCP list could not be read"
         schema_key = next(

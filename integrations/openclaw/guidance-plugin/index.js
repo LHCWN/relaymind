@@ -572,8 +572,10 @@ function readTools(path) {
 
 /** A tool file entry's real input schema, under the key the host or operator used. */
 function toolSchema(tool) {
-  const schema = tool?.input_schema ?? tool?.inputSchema ?? tool?.parameters;
-  return isObject(schema) ? schema : undefined;
+  for (const key of ["input_schema", "inputSchema", "parameters"]) {
+    if (isObject(tool?.[key])) return tool[key];
+  }
+  return undefined;
 }
 
 function hostAssets(snapshot, toolsFile, logger) {

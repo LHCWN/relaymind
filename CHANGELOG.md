@@ -16,8 +16,8 @@ pre-release development.
   `schema_hash` in every select, sync and catalog record. `relaymind openclaw guidance` keeps an operator schema
   and writes one that `mcp probe` reports; a tool whose host genuinely has no schema keeps the placeholder
   `{"type":"object"}`. A changed real schema changes the tool record, its `content_hash` and `schema_hash`, and the
-  catalog revision. The plugin retries once without real schemas when an older gateway refuses them, as it already
-  does for skill file fields.
+  catalog revision. The plugin retries without the newer field group an older gateway refuses, and a request carrying
+  both real schemas and skill file fields gets one more attempt without either.
 - `relaymind.openclaw.example.toml` (RM26; RM45; sections 7.7 and 14.1): a starter launch file for per-prompt
   guidance in OpenClaw. It starts as it is, with a placeholder `[external_model]` table and word-match guidance, so
   a first start needs no local model, no download and no API key. The README and both guidance tutorials name it.
