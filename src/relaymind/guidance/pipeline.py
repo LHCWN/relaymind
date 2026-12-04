@@ -19,11 +19,18 @@ from dataclasses import dataclass, fields
 from itertools import islice, zip_longest
 from pathlib import PurePosixPath, PureWindowsPath
 
+from jsonschema.exceptions import SchemaError
+
 from relaymind.assets.catalog import MAX_OFFER_RECORDS
-from relaymind.canonical import canonical_digest
+from relaymind.canonical import canonical_digest, canonical_json
 from relaymind.recommendations.limits import MAX_TASK_BYTES
 from relaymind.redaction import REDACTED
-from relaymind.schema_util import StrictValidator, first_schema_error, load_packaged_schema
+from relaymind.schema_util import (
+    StrictValidator,
+    check_parameters_schema,
+    first_schema_error,
+    load_packaged_schema,
+)
 from relaymind.selection.asset_admission import validate_against_offer
 from relaymind.selection.asset_contract import (
     SelectorContext,
@@ -50,9 +57,11 @@ _LOCAL_KEYWORD_TOKENS = 80  # The local model runs with thinking off.
 _EXTERNAL_ANSWER_TOKENS = 300
 # Tokenizing a list the first time takes about 0.3 ms an asset, too long for the event loop.
 _THREAD_ABOVE = 200
-# A host tool's own schema is not offered, so every projection carries the same open one.
+# A tool whose host has no schema keeps the same open placeholder (spec 0.78).
 _ANY_INPUT = {"type": "object"}
 _ANY_INPUT_HASH = canonical_digest(_ANY_INPUT)
+# The AssetRecordV1 limit on a tool's canonical input schema (section 14.5).
+MAX_TOOL_SCHEMA_BYTES = 64 * 1024
 _MAX_TASK_PARTS = 8
 # A Latin mark ends a sentence only before a space, so 3.14, github.com and ... stay whole.
 _SENTENCE_END = re.compile(r"(?<=[.!?;])\s+|(?<=[。！？；\n])\s*")
@@ -215,10 +224,25 @@ def parse_guidance_request(value: object) -> dict:
             or len(item["name"].encode("utf-8")) > MAX_NAME_BYTES
             or len(item["description"].encode("utf-8")) > MAX_DESCRIPTION_BYTES
             or not _file_fields_ok(item)
+            or not _input_schema_ok(item)
         ):
             raise GuidanceError("invalid_request")
         seen.add(key)
     return value
+
+
+def _input_schema_ok(item: Mapping) -> bool:
+    """A real MCP input schema must be one AssetRecordV1 and the gateway can apply (RM08)."""
+    schema = item.get("input_schema")
+    if schema is None:
+        return True
+    try:
+        if len(canonical_json(schema).encode("utf-8")) > MAX_TOOL_SCHEMA_BYTES:
+            return False
+        check_parameters_schema(schema)
+    except (SchemaError, ValueError, TypeError, RecursionError):
+        return False
+    return True
 
 
 def _file_fields_ok(item: Mapping) -> bool:
@@ -677,13 +701,21 @@ def _record(item: Mapping, redact: Callable[[str], str]) -> dict:
     if item["kind"] == "skill":
         identity = dict(package_id=item["name"], package_version=None)
     else:
+        schema = item.get("input_schema", _ANY_INPUT)
         identity = dict(
             server_id="host",
             tool_name=item["name"],
             exposed_name=item["name"],
-            input_schema=_ANY_INPUT,
-            schema_hash=_ANY_INPUT_HASH,
+            input_schema=schema,
+            schema_hash=canonical_digest(schema),
         )
+    # The plugin's hash of the whole SKILL.md changes with the body. A tool's source includes its
+    # input schema, so a changed real schema changes the pair a selector syncs (spec 0.78).
+    content = (
+        canonical_json({"description": description, "input_schema": identity["input_schema"]})
+        if item["kind"] == "mcp_tool" and "input_schema" in item
+        else description
+    )
     return dict(
         schema_version=1,
         asset_id=f"host:{item['kind']}:{item['name']}",
@@ -692,9 +724,8 @@ def _record(item: Mapping, redact: Callable[[str], str]) -> dict:
         source_locator=f"host://{item['kind']}/{item['name']}",
         source_version=None,
         captured_at="1970-01-01T00:00:00Z",
-        # The plugin's hash of the whole SKILL.md changes with the body; the description's does not.
         content_hash=item.get("content_hash")
-        or hashlib.sha256(description.encode("utf-8")).hexdigest(),
+        or hashlib.sha256(content.encode("utf-8")).hexdigest(),
         description=description,
         language_tags=[],
         dependencies=[],

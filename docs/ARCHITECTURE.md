@@ -164,7 +164,7 @@ Named subsystems and explicit exceptions:
     `store/recommendations.py`) persist M10 domain records and import schema
     types, validators, and error definitions from `assets/`,
     `recommendations/`, and `selection/asset_*.py`.
-  - `assets/` imports `store/` (for persistence), `tools/registry.py` (to
+  - `assets/` imports `store/` (for persistence), `schema_util.py` (to
     project MCP tool schemas), `selection/` (`asset_contract.py`,
     `asset_lexical.py`, `http.py`, plus `assets/embedding_bundle.py` importing
     `relaymind.selection` to hash `asset_hybrid.py`, `asset_adaptation.py`,

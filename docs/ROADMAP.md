@@ -1944,3 +1944,17 @@ about 650 bytes a select; a second run at 20,000 assets, the request limit, show
 selector or model, skill files, a real host turn, other platforms, several lists at once. Not done:
 the same for recommendations, and a selector that keeps several versions of one asset. The owner still has to
 review the spec 0.77 anchor comment in `asset_evidence.py`.
+
+## Guidance real MCP tool input schemas (spec 0.78; RM45; RM47; RM49)
+
+Implemented: an MCP tool's real input schema travels from the OpenClaw guidance plugin's tools file, through
+`GuidanceRequestV1`, into every AssetRecordV1 projection the guidance pipeline sends to a selector: select, sync
+and catalog revision. The gateway recomputes `schema_hash` from the exact schema and includes a real schema in the
+tool's `content_hash`, so a schema change changes the record and the pair a selector syncs. A tool whose host
+genuinely has no schema keeps the placeholder `{"type":"object"}`. `relaymind openclaw guidance` keeps an operator
+schema and writes one that `mcp probe` reports. Deterministic tests cover the request boundary, the selector
+records, catalog revisions, the setup helper and the plugin, including an older gateway that is retried without
+real schemas (`tests/test_guidance.py`, `tests/test_guidance_catalog.py`, `tests/test_openclaw_setup.py`,
+`integrations/openclaw/test/guidance-plugin.test.ts`). Not run: a real host MCP server whose probe reports
+schemas, because the pinned host lists names only. The owner still has to review the spec 0.78 anchor comment in
+`asset_evidence.py`.

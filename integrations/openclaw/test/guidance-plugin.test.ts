@@ -259,6 +259,67 @@ describe("the guidance hook", () => {
     expect(result.prependContext).not.toContain("Add a comment");
     expect(result.prependContext).toContain("tool_search");
   });
+
+  it.each([
+    ["inputSchema", "inputSchema"],
+    ["input_schema", "input_schema"],
+    ["parameters", "parameters"],
+  ])("forwards a tool's real schema from %s", async (field, _label) => {
+    const schema = {
+      type: "object",
+      properties: { repository: { type: "string" } },
+      required: ["repository"],
+    };
+    const toolsFile = join(dir, "tools.json");
+    writeFileSync(toolsFile, JSON.stringify([
+      { name: "github__add_comment", description: "Add a comment", [field]: schema },
+    ]));
+    const fetcher = gateway(picks([]));
+    vi.stubGlobal("fetch", fetcher);
+    const { handlers } = load({ toolsFile }, []);
+    await handlers.before_prompt_build(EVENT, CTX);
+    const body = JSON.parse(String(fetcher.mock.calls[0]![1].body));
+    expect(body.assets[0]).toEqual({
+      name: "github__add_comment",
+      kind: "mcp_tool",
+      description: "Add a comment",
+      input_schema: schema,
+    });
+  });
+});
+
+// A gateway older than the real tool schema field refuses it like the file fields.
+describe("a gateway that refuses real tool schemas", () => {
+  it("sends the request once more without them and keeps the hint", async () => {
+    const schema = { type: "object", properties: { city: { type: "string" } } };
+    const toolsFile = join(dir, "tools.json");
+    writeFileSync(toolsFile, JSON.stringify([
+      { name: "weather", description: "Current weather", inputSchema: schema },
+    ]));
+    const fetcher = vi.fn(async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body));
+      const refused = body.assets.some((a: object) => "input_schema" in a);
+      return refused
+        ? new Response(JSON.stringify({ error: { code: "invalid_request" } }), { status: 400 })
+        : new Response(JSON.stringify({
+          ...picks([]),
+          decision: "picks",
+          picks: [{ name: "weather", kind: "mcp_tool" }],
+        }), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetcher);
+    const { handlers } = load({ toolsFile }, []);
+    const result = await handlers.before_prompt_build(EVENT, CTX);
+    expect(result.prependContext).toContain("weather");
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    const second = JSON.parse(String(fetcher.mock.calls[1]![1].body));
+    expect(second.assets[0]).toEqual({
+      name: "weather",
+      kind: "mcp_tool",
+      description: "Current weather",
+    });
+    expect(logs.some((m) => m.startsWith("info ") && m.includes("tool schemas"))).toBe(true);
+  });
 });
 
 // RM47, AC42 (review of PR 291): a 0.72 plugin in front of an older gateway keeps its hint.

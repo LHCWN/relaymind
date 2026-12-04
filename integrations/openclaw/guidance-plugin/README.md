@@ -26,8 +26,10 @@ The quickest setup is `relaymind openclaw guidance`, which runs the host command
           // tokenEnv: "RELAYMIND_APP_TOKEN",        // where the application token is
           // timeoutMs: 13000,                       // 1 to 14000; go on without a hint after this
           // maxPicks: 8,                            // unset: the gateway decides, 8 by default
-          // toolsFile: "/abs/path/tools.json",      // optional [{name, description}] tools; each
-          //                                         // name as the host calls it: server__tool
+          // toolsFile: "/abs/path/tools.json",      // optional [{name, description, input_schema?}]
+          //                                         // tools; each name as the host calls it:
+          //                                         // server__tool. inputSchema and parameters
+          //                                         // are also read, and forwarded as input_schema.
           // limit: "strict"                         // default "hint"; see the tutorial
         }
       }
@@ -77,5 +79,7 @@ run sends nothing. A skill the user starts with OpenClaw's own command is not se
 
 Tools: OpenClaw's plugin API gives a plugin no list of the host's tools, so tools come from the
 optional `toolsFile`. `relaymind openclaw guidance --tools-file PATH` writes it from the host's MCP
-servers. OpenClaw's Tool Search already keeps MCP tool schemas out of the request by
-default, so skills are the main context cost.
+servers and keeps a real tool schema when the probe reports one. A tool's schema may be written under
+`input_schema`, `inputSchema` or `parameters`; the plugin forwards it as `input_schema`, and a tool
+without one keeps the gateway's placeholder. OpenClaw's Tool Search already keeps MCP tool schemas
+out of the request by default, so skills are the main context cost.

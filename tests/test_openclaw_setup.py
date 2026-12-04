@@ -708,6 +708,78 @@ def test_a_hand_added_tool_with_only_a_name_is_kept_and_counted(
     assert "no description for 1" in out.text
 
 
+def test_a_new_run_keeps_real_tool_schemas(host, plugin, tmp_path, monkeypatch):
+    schema = {
+        "type": "object",
+        "properties": {"city": {"type": "string"}},
+        "required": ["city"],
+    }
+    monkeypatch.setenv("STUB_PROBE", PROBE)
+    path = tmp_path / "tools.json"
+    path.write_text(
+        json.dumps(
+            [
+                {
+                    "name": "weather__get_weather",
+                    "description": "Weather for a city",
+                    "inputSchema": schema,
+                },
+                {"name": "mcporter__search", "input_schema": schema},
+            ]
+        ),
+        encoding="utf-8",
+    )
+    assert run(host, plugin, Out(), tools_file=path) == 0
+    assert json.loads(path.read_text("utf-8")) == [
+        {"name": "mcporter__search", "description": "", "input_schema": schema},
+        {
+            "name": "weather__get_alerts",
+            "description": "",
+            "generated": True,
+        },
+        {
+            "name": "weather__get_weather",
+            "description": "Weather for a city",
+            "inputSchema": schema,
+            "generated": True,
+        },
+    ]
+
+
+def test_a_probe_can_supply_real_tool_schemas(host, plugin, tmp_path, monkeypatch):
+    schema = {
+        "type": "object",
+        "properties": {"query": {"type": "string"}},
+        "required": ["query"],
+    }
+    monkeypatch.setenv(
+        "STUB_PROBE",
+        json.dumps(
+            {
+                "servers": {"weather": {"tools": 1}},
+                "tools": [
+                    {
+                        "name": "weather__search",
+                        "description": "Search the weather",
+                        "inputSchema": schema,
+                    }
+                ],
+                "diagnostics": [],
+            }
+        ),
+    )
+    path = tmp_path / "tools.json"
+    assert run(host, plugin, Out(), tools_file=path) == 0
+    assert json.loads(path.read_text("utf-8")) == [
+        {
+            "name": "weather__search",
+            "description": "Search the weather",
+            "inputSchema": schema,
+            "generated": True,
+        }
+    ]
+
+
 def test_a_tools_file_it_is_not_allowed_to_read_is_refused(host, plugin, tmp_path, monkeypatch):
     path = tmp_path / "tools.json"
 

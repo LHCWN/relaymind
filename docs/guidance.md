@@ -224,9 +224,10 @@ Match an indexed record by `identity.package_id`, the skill's name. The plugin s
 skill's `content_hash` is the hash of its `SKILL.md` and changes with the body. A skill whose file is larger than
 1 MiB has no such hash: its `content_hash` covers only the description as sent, shortened and redacted.
 
-For MCP tools the request's `input_schema` is the placeholder `{"type":"object"}`, because OpenClaw's `mcp probe`
-lists names only. A selector that needs real schemas asks the servers itself with `tools/list`; `openclaw mcp show`
-prints how to reach them.
+For MCP tools the request's `input_schema` is the real host-exposed JSON Schema when the plugin's tools file
+carries one, under `input_schema`, `inputSchema` or `parameters`; without one it is the placeholder
+`{"type":"object"}`. The plugin forwards it as `input_schema` and the gateway recomputes `schema_hash` from it, so
+a changed real schema changes the record and the pair a selector syncs.
 
 ## Keep your selector in sync
 
@@ -301,8 +302,8 @@ and `/feedback`, reads files only under its roots and answers `not_ready` until 
   report the pair in `find_missing`, so the gateway uploads the current record, which counts as progress. The
   gateway remembers only the record you last accepted for each asset, so switching back to an earlier version or
   description is progress too. A selector that keeps one version of each asset re-indexes on each such change.
-- A tool record's `input_schema` is the placeholder `{"type":"object"}` and its `schema_hash` is fixed, so it
-  does not tell you when a real tool's schema changed. Real MCP schemas need a separate contract extension.
+- A tool record's `input_schema` is the real schema from the tools file, or the placeholder `{"type":"object"}`
+  when the host has none; `schema_hash` is its canonical digest. A real schema change changes the pair.
 
 ### Tell your selector what a turn used
 
@@ -437,15 +438,19 @@ work together, not how well a real model ranks.
 
 OpenClaw's Tool Search already keeps MCP tool schemas out of the request by default, so tools cost little
 context. A plugin can refuse a tool call, but OpenClaw's plugin API gives it no list of the host's tools, so
-guidance gets tools from the plugin's `toolsFile`, a JSON list of `{"name","description"}`.
+guidance gets tools from the plugin's `toolsFile`, a JSON list of `{"name","description","input_schema"?}`. The
+schema may also be written as `inputSchema` or `parameters`; the plugin forwards it as `input_schema`.
 
 `relaymind openclaw guidance --tools-file PATH` writes that file from `openclaw mcp probe --json`, which connects to
-each server in `mcp.servers` and applies its tool filter. Run it again when your servers change. If a server does not
+each server in `mcp.servers` and applies its tool filter. Run it again when your servers change. A probe tool that
+carries a real schema keeps it; one that is only a name gets no schema and uses the placeholder. If a server does not
 answer, nothing is changed, because a short list would leave the missing tools outside a strict limit.
 
 OpenClaw's list has names only, such as `weather__get_weather`. Such a tool matches on the words of its name. Add a
-`description` in the file for better matches: a new run keeps it. Tools from elsewhere, such as mcporter, are not in
-`mcp.servers`; add them by hand, without the `generated` field the command writes, and a new run keeps them too.
+`description` in the file for better matches, and an `input_schema` when you know the tool's properties, such as
+`{"type":"object","properties":{"city":{"type":"string"}},"required":["city"]}`: a new run keeps both. Tools from
+elsewhere, such as mcporter, are not in `mcp.servers`; add them by hand, without the `generated` field the command
+writes, and a new run keeps them too.
 
 For the recommendation catalog, tools arrive through a metadata import. `content_hash` is the SHA-256 of the
 file at `original_path`, and `schema_hash` is the canonical digest of `input_schema`

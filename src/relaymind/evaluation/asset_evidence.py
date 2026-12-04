@@ -195,6 +195,9 @@ _GENERATOR_ANCHORS = {
     ),
     "docs/SPECIFICATION.md": frozenset(
         {
+            # 0.78 real MCP tool input schemas in guidance (RM45, RM47, RM49); subject to the
+            # owner's review.
+            ("a7e2ebb2a82e3a50cf357eb1ab459685925f6f0fa8e2a869fda204fc7e1df51e", 704636),
             # 0.77 selector catalog revision above the offer limit (RM49, AC44; #323); subject to
             # the owner's review.
             ("804a1c7b03dc9d9db1b85b2cafa4a0a7d42858ad9287f6649b7bb771788456cc", 703431),

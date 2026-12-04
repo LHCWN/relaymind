@@ -42,6 +42,8 @@ GUIDANCE_PLUGIN_ID = "relaymind-guidance"
 # Present in a source checkout; a package install passes --plugin.
 GUIDANCE_PLUGIN_DIR = Path(__file__).resolve().parents[2] / "integrations/openclaw/guidance-plugin"
 GUIDANCE_LIMITS = ("hint", "strict")
+# A real MCP tool schema in the plugin's tools file, under the key the host or operator used.
+_TOOL_SCHEMA_KEYS = ("input_schema", "inputSchema", "parameters")
 SUMS_NAME = "SHA256SUMS"
 RECORD_NAME = "release.json"
 
@@ -432,23 +434,46 @@ def install_plugin(
     return 0
 
 
-def _probed_tools(code: int, out: str, err_text: str) -> list[str] | str:
-    """The tool names `mcp probe --json` printed, or why they cannot be used.
+def _probed_entries(code: int, out: str, err_text: str) -> list[dict] | str:
+    """The tools `mcp probe --json` printed, or why they cannot be used.
 
-    A server that did not answer means a short list, and a strict limit would not hold for the
-    tools left out, so a partial answer is refused and not written down.
+    A tool is either a name or an object with a name and, when the host knows it, a real input
+    schema and description. A server that did not answer means a short list, and a strict limit
+    would not hold for the tools left out, so a partial answer is refused and not written down.
     """
     try:
         report = json.loads(out.strip())
-        names, diagnostics = report["tools"], report["diagnostics"]
+        tools, diagnostics = report["tools"], report["diagnostics"]
     except (ValueError, KeyError, TypeError):
         return err_text.strip()[:300] or "the host's MCP list could not be read"
-    if (
-        not isinstance(names, list)
-        or not isinstance(diagnostics, list)
-        or not all(isinstance(name, str) for name in names)
-    ):
+    if not isinstance(tools, list) or not isinstance(diagnostics, list):
         return "the host's MCP list could not be read"
+    entries = []
+    for tool in tools:
+        if isinstance(tool, str):
+            entries.append(dict(name=tool, description="", schema_key=None, schema=None))
+            continue
+        if not isinstance(tool, dict) or not isinstance(tool.get("name"), str):
+            return "the host's MCP list could not be read"
+        description = tool.get("description", "")
+        if not isinstance(description, str):
+            return "the host's MCP list could not be read"
+        schema_key = next(
+            (key for key in _TOOL_SCHEMA_KEYS if isinstance(tool.get(key), dict)), None
+        )
+        if any(
+            key in tool and tool[key] is not None and not isinstance(tool[key], dict)
+            for key in _TOOL_SCHEMA_KEYS
+        ):
+            return "the host's MCP list could not be read"
+        entries.append(
+            dict(
+                name=tool["name"],
+                description=description,
+                schema_key=schema_key,
+                schema=tool.get(schema_key) if schema_key is not None else None,
+            )
+        )
     if diagnostics:
         servers = sorted(
             {
@@ -460,7 +485,13 @@ def _probed_tools(code: int, out: str, err_text: str) -> list[str] | str:
         return f"these MCP servers did not answer: {', '.join(servers) or 'unknown'}"
     if code != 0:  # The probe command itself failed, so no server is to blame.
         return err_text.strip()[:300] or "the host's MCP list could not be read"
-    return sorted(set(names))
+    return entries
+
+
+def _probed_tools(code: int, out: str, err_text: str) -> list[str] | str:
+    """The tool names `mcp probe --json` printed, or why they cannot be used."""
+    entries = _probed_entries(code, out, err_text)
+    return entries if isinstance(entries, str) else sorted({entry["name"] for entry in entries})
 
 
 def _known_tools(path: Path) -> dict[str, dict] | str:
@@ -471,15 +502,22 @@ def _known_tools(path: Path) -> dict[str, dict] | str:
             raise TypeError("not a list")
         known = {tool["name"]: tool for tool in tools}
         if not all(
-            isinstance(name, str) and isinstance(tool.get("description", ""), str)
+            isinstance(name, str)
+            and isinstance(tool.get("description", ""), str)
+            and all(
+                tool.get(key) is None or isinstance(tool[key], dict) for key in _TOOL_SCHEMA_KEYS
+            )
             for name, tool in known.items()
         ):
-            raise TypeError("a name or description is not text")
+            raise TypeError("a name, description or schema is not the right type")
         return known
     except FileNotFoundError:
         return {}
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
-        return f"{path} is not a readable list of {{name, description}}; fix or remove it"
+        return (
+            f"{path} is not a readable list of {{name, description}} with an optional "
+            "input schema; fix or remove it"
+        )
 
 
 def _refresh_tools_file(
@@ -494,15 +532,25 @@ def _refresh_tools_file(
     if isinstance(known, str):
         return known
     stdout("- list the tools of the host's MCP servers")
-    names = _probed_tools(*_run(command, ["mcp", "probe", "--json"], None, _INSTALL_TIMEOUT))
-    if isinstance(names, str):
-        return names
-    listed = [
-        {"name": name, "description": known.get(name, {}).get("description", ""), "generated": True}
-        for name in names
-    ]
+    entries = _probed_entries(*_run(command, ["mcp", "probe", "--json"], None, _INSTALL_TIMEOUT))
+    if isinstance(entries, str):
+        return entries
+    names = [entry["name"] for entry in entries]
+    listed = []
+    for probed in entries:
+        name = probed["name"]
+        entry = dict(known.get(name, {}), name=name, generated=True)
+        if not entry.get("description"):
+            entry["description"] = probed["description"]
+        schema_key = probed["schema_key"]
+        if schema_key is not None:
+            for key in _TOOL_SCHEMA_KEYS:
+                if key != schema_key:
+                    entry.pop(key, None)
+            entry[schema_key] = probed["schema"]
+        listed.append(entry)
     by_hand = [
-        {"name": name, "description": tool.get("description", "")}
+        {**tool, "description": tool.get("description", "")}
         for name, tool in known.items()
         if name not in names and not tool.get("generated")
     ]
