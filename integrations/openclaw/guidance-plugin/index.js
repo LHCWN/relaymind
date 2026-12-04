@@ -643,7 +643,7 @@ function fit(body, limit = MAX_BODY_BYTES) {
  * newer fields it carried, within the same time limit. `files` and `schemas` hold whether this
  * process still sends them: each turns off only after a request without it worked.
  */
-async function ask(config, token, text, recent, assets, files, schemas, logger) {
+export async function ask(config, token, text, recent, assets, files, schemas, logger, bodyLimit = MAX_BODY_BYTES) {
   const optional = (list) =>
     list.map((asset) => {
       let kept = asset;
@@ -663,7 +663,7 @@ async function ask(config, token, text, recent, assets, files, schemas, logger) 
       redirect: "manual",
       signal,
     });
-  const first = fit(body);
+  const first = fit(body, bodyLimit);
   let response = await post(first.json);
   if (response.status === 400 && (first.files || body.assets.some(hasSchema))) {
     // An unreadable body keeps its connection until it is collected, so release it first.
@@ -678,12 +678,13 @@ async function ask(config, token, text, recent, assets, files, schemas, logger) 
       retry = { ...retry, assets: retry.assets.map(bare) };
       droppedFiles = true;
     }
-    response = await post(fitBody(retry));
-    if (droppedSchema && files.send && first.files && response.status === 400) {
+    const second = fit(retry, bodyLimit);
+    response = await post(second.json);
+    if (droppedSchema && files.send && second.files && response.status === 400) {
       await response.body?.cancel().catch(() => {});
       retry = { ...retry, assets: retry.assets.map(bare) };
       droppedFiles = true;
-      response = await post(fitBody(retry));
+      response = await post(fitBody(retry, bodyLimit));
     }
     if (response.status === 200) {
       if (droppedSchema) {

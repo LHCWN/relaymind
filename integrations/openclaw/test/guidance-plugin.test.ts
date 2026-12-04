@@ -9,7 +9,7 @@ import { dirname, join, sep } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // @ts-expect-error plain JavaScript without declarations
-import plugin, { parseConfig, parseFrontmatter, readSkillInfo, buildHint, newOffer, fitBody, readHead, hostCall } from "../guidance-plugin/index.js";
+import plugin, { ask, parseConfig, parseFrontmatter, readSkillInfo, buildHint, newOffer, fitBody, readHead, hostCall } from "../guidance-plugin/index.js";
 
 let dir: string;
 const logs: string[] = [];
@@ -382,6 +382,67 @@ describe("a gateway that refuses real tool schemas", () => {
     expect("input_schema" in attempts[2]!.assets[1]).toBe(false);
     expect(logs.some((m) => m.startsWith("info ") && m.includes("tool schemas"))).toBe(true);
     expect(logs.some((m) => m.startsWith("info ") && m.includes("file fields"))).toBe(true);
+  });
+
+  it("uses the retry fit when deciding whether file fields remain", async () => {
+    const skill = {
+      name: "pdf-merge",
+      kind: "skill",
+      description: "Merge pdf documents",
+      content_hash: "a".repeat(64),
+      path: "/a/SKILL.md",
+      size_bytes: 10,
+    };
+    const tool = {
+      name: "weather",
+      kind: "mcp_tool",
+      description: "Current weather",
+      input_schema: {
+        type: "object",
+        description: "x".repeat(1000),
+        properties: { city: { type: "string" } },
+      },
+    };
+    const body = { schema_version: 1, task_text: "merge", assets: [skill, tool] };
+    const withoutFiles = { ...body, assets: [{ name: skill.name, kind: skill.kind, description: skill.description }, tool] };
+    const withoutSchema = {
+      ...body,
+      assets: [skill, { name: tool.name, kind: tool.kind, description: tool.description }],
+    };
+    const limit = Buffer.byteLength(JSON.stringify(withoutSchema)) + 10;
+    expect(Buffer.byteLength(JSON.stringify(withoutFiles))).toBeGreaterThan(limit);
+    const fetcher = vi.fn(async (_url: string, init: RequestInit) => {
+      const sent = JSON.parse(String(init.body));
+      const files = sent.assets.some((a: object) => "content_hash" in a);
+      const schemas = sent.assets.some((a: object) => "input_schema" in a);
+      return files || schemas
+        ? new Response(JSON.stringify({ error: { code: "invalid_request" } }), { status: 400 })
+        : new Response(JSON.stringify({ picks: [] }), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetcher);
+    const files = { send: true };
+    const schemas = { send: true };
+    await ask(
+      { origin: "http://127.0.0.1:8080", timeoutMs: 5000 },
+      "app-token",
+      "merge",
+      "",
+      [skill, tool],
+      files,
+      schemas,
+      logger,
+      limit,
+    );
+    expect(fetcher).toHaveBeenCalledTimes(3);
+    const attempts = fetcher.mock.calls.map((call) => JSON.parse(String(call[1]!.body)));
+    expect(attempts[0]!.assets[0].content_hash).toBeUndefined();
+    expect(attempts[0]!.assets[1].input_schema).toBeDefined();
+    expect(attempts[1]!.assets[0].content_hash).toBeDefined();
+    expect(attempts[1]!.assets[1].input_schema).toBeUndefined();
+    expect(attempts[2]!.assets[0].content_hash).toBeUndefined();
+    expect(attempts[2]!.assets[1].input_schema).toBeUndefined();
+    expect(files.send).toBe(false);
+    expect(schemas.send).toBe(false);
   });
 });
 
