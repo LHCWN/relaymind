@@ -81,6 +81,9 @@ description: Check the health of one demo service and report its exact status.
 Call get_service_health with the service the user named.
 """
 
+EXAMPLES_JSON = json.dumps({"pairs": [{"en": {"request": "Is staging-api healthy right now?"}}]})
+OTHER_EXAMPLES_JSON = json.dumps({"pairs": [{"en": {"request": "Check payments-api."}}]})
+
 
 def write_package(
     root: Path,
@@ -96,7 +99,7 @@ def write_package(
         skill_md if skill_md is not None else SKILL_MD.format(name=name), "utf-8"
     )
     (package / MANIFEST_FILENAME).write_text(json.dumps(manifest_data or manifest()), "utf-8")
-    for relpath, text in (files if files is not None else {"examples.json": "[]"}).items():
+    for relpath, text in (files if files is not None else {"examples.json": EXAMPLES_JSON}).items():
         target = package / relpath
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(text, "utf-8")
@@ -313,9 +316,9 @@ def test_one_malformed_package_fails_the_whole_load(tmp_path):
 
 
 def test_a_declared_resource_can_be_read(tmp_path):
-    write_package(tmp_path, files={"examples.json": '[{"id": "a"}]'})
+    write_package(tmp_path, files={"examples.json": OTHER_EXAMPLES_JSON})
     registry = load([tmp_path])
-    assert registry.read_resource("check-service-health", "examples.json") == '[{"id": "a"}]'
+    assert registry.read_resource("check-service-health", "examples.json") == OTHER_EXAMPLES_JSON
 
 
 @pytest.mark.parametrize(
@@ -323,13 +326,60 @@ def test_a_declared_resource_can_be_read(tmp_path):
 )
 def test_reads_outside_the_declared_package_resources_are_rejected(tmp_path, path):
     root = tmp_path / "root"
-    write_package(root, files={"examples.json": "[]", "undeclared.txt": "secret"})
+    write_package(root, files={"examples.json": EXAMPLES_JSON, "undeclared.txt": "secret"})
     (root / "check-service-health" / "sub").mkdir()
     (tmp_path / "other").mkdir()
     (tmp_path / "other" / "SKILL.md").write_text("outside", "utf-8")
     registry = load([root])
     with pytest.raises(SkillResourceError):
         registry.read_resource("check-service-health", path)
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("not JSON", "not valid JSON"),
+        ("[]", "must be a JSON object"),
+        ("{}", "'pairs'"),
+        ('{"pairs": {}}', "'pairs' array"),
+        ('{"pairs": ["one"]}', r"pairs\[0\] must be a JSON object"),
+        ('{"pairs": [{"en": "one"}]}', r"pairs\[0\]\.en must be a JSON object"),
+        ('{"pairs": [{"en": {}}]}', r"pairs\[0\]\.en\.request"),
+        ('{"pairs": [{"en": {"request": "  "}}]}', r"pairs\[0\]\.en\.request"),
+        (
+            '{"pairs": [{"en": {"request": "Check."}, "zh": "中文"}]}',
+            r"pairs\[0\]\.zh must be a JSON object",
+        ),
+        ('{"pairs": [{}]}', r"pairs\[0\] must have an 'en' or 'zh' request"),
+    ],
+)
+def test_a_malformed_examples_resource_is_a_startup_error(tmp_path, text, message):
+    """Section 4.2: a declared resource that fails validation stops startup."""
+    write_package(tmp_path, files={"examples.json": text})
+    with pytest.raises(SkillPackageError, match=message):
+        load([tmp_path])
+
+
+def test_examples_are_parsed_from_every_language_that_has_a_request(tmp_path):
+    """Section 9: Chinese examples are best-effort; an English pair needs no zh side."""
+    text = json.dumps(
+        {
+            "pairs": [
+                {"en": {"request": "Is staging-api healthy?"}},
+                {
+                    "en": {"request": "Check payments-api."},
+                    "zh": {"request": "帮我检查 payments-api。"},
+                },
+            ]
+        }
+    )
+    write_package(tmp_path, files={"examples.json": text})
+    skill = load([tmp_path]).get("check-service-health")
+    assert skill.examples == (
+        "Is staging-api healthy?",
+        "Check payments-api.",
+        "帮我检查 payments-api。",
+    )
 
 
 @pytest.mark.parametrize("path", ["../outside.txt", "/etc/hosts", "missing.json", ""])
@@ -516,7 +566,7 @@ def test_editing_the_instruction_body_changes_the_hash(tmp_path):
 def test_editing_a_resource_changes_the_hash(tmp_path):
     package = write_package(tmp_path)
     before = load([tmp_path]).get("check-service-health").content_hash
-    (package / "examples.json").write_text('[{"id": "new"}]', "utf-8")
+    (package / "examples.json").write_text(OTHER_EXAMPLES_JSON, "utf-8")
     assert load([tmp_path]).get("check-service-health").content_hash != before
 
 
@@ -613,10 +663,10 @@ def test_a_package_directory_symlinked_outside_the_root_is_a_startup_error(tmp_p
 
 
 def test_a_symlink_that_stays_inside_the_package_is_allowed(tmp_path):
-    package = write_package(tmp_path / "root", files={"data/examples.json": "[]"})
+    package = write_package(tmp_path / "root", files={"data/examples.json": EXAMPLES_JSON})
     _symlink(package / "data" / "examples.json", package / "examples.json")
     registry = load([tmp_path / "root"])
-    assert registry.read_resource("check-service-health", "examples.json") == "[]"
+    assert registry.read_resource("check-service-health", "examples.json") == EXAMPLES_JSON
 
 
 @pytest.mark.parametrize("path", ["./examples.json", "data//examples.json", "data/./examples.json"])
@@ -626,7 +676,7 @@ def test_a_resource_path_that_is_not_normalized_is_a_startup_error(tmp_path, pat
     write_package(
         tmp_path,
         manifest_data=manifest(resources=[path]),
-        files={"examples.json": "[]", "data/examples.json": "[]"},
+        files={"examples.json": EXAMPLES_JSON, "data/examples.json": EXAMPLES_JSON},
     )
     with pytest.raises(SkillPackageError, match="normalized"):
         load([tmp_path])
@@ -634,7 +684,7 @@ def test_a_resource_path_that_is_not_normalized_is_a_startup_error(tmp_path, pat
 
 def test_two_resource_paths_for_one_file_are_a_startup_error(tmp_path):
     """Section 4.2: duplicates are found after resolving the paths."""
-    package = write_package(tmp_path / "root", files={"examples.json": "[]"})
+    package = write_package(tmp_path / "root", files={"examples.json": EXAMPLES_JSON})
     _symlink(package / "examples.json", package / "alias.json")
     data = manifest(resources=["examples.json", "alias.json"])
     (package / MANIFEST_FILENAME).write_text(json.dumps(data), "utf-8")
