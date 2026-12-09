@@ -2,9 +2,9 @@
 
 Spec 0.31 RM28: id, version, content hash, description, languages, local
 eligibility, allowed tools, and example requests. The example requests
-are read through the registry (``SkillRegistry.read_resource``) from the
-skill's declared ``examples.json``, in both languages; a skill that
-declares none has an empty list.
+are parsed by the registry at load from the skill's declared
+``examples.json`` into ``Skill.examples``, in both languages; a skill
+that declares none has an empty list.
 """
 
 from collections.abc import Iterable
