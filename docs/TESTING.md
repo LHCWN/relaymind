@@ -2906,11 +2906,14 @@ default test run, and its selector is a deterministic double, never a model.
 
 Tool input schemas (spec 0.78; RM45, RM47, RM49): `tests/test_guidance.py` checks that a real MCP
 `input_schema` reaches the selector record with its canonical `schema_hash`, that a changed schema changes the
-tool's `content_hash`, that an invalid schema is refused, and that a tool without one keeps the placeholder.
+tool's `content_hash`, that an invalid schema is refused, that the 64 KiB boundary is exact, and that a tool without
+one keeps the placeholder.
 `tests/test_guidance_catalog.py` checks that a schema change changes the catalog revision.
-`tests/test_openclaw_setup.py` checks that a tools file keeps an operator schema and that a probe object's schema
-is written. In `integrations/openclaw`, `test/guidance-plugin.test.ts` checks that `input_schema`, `inputSchema`
-and `parameters` are forwarded as `input_schema`, and that an older gateway is retried without it.
+`tests/test_openclaw_setup.py` checks that a tools file keeps an operator schema, that a probe object's schema
+is written, and that repeated probe names collapse to one entry. In `integrations/openclaw`,
+`test/guidance-plugin.test.ts` checks that `input_schema`, `inputSchema` and `parameters` are forwarded as
+`input_schema`, that a schema over 64 KiB is skipped, that a large request drops file fields and then schemas, and
+that an older gateway is retried without it.
 
 Interop with asset-router (RM47, AC42). This checks that the guidance gateway and the real asset-router work
 together. Inference is a deterministic double, so a pass says nothing about ranking quality.

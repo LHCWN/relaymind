@@ -80,6 +80,7 @@ run sends nothing. A skill the user starts with OpenClaw's own command is not se
 Tools: OpenClaw's plugin API gives a plugin no list of the host's tools, so tools come from the
 optional `toolsFile`. `relaymind openclaw guidance --tools-file PATH` writes it from the host's MCP
 servers and keeps a real tool schema when the probe reports one. A tool's schema may be written under
-`input_schema`, `inputSchema` or `parameters`; the plugin forwards it as `input_schema`, and a tool
-without one keeps the gateway's placeholder. OpenClaw's Tool Search already keeps MCP tool schemas
-out of the request by default, so skills are the main context cost.
+`input_schema`, `inputSchema` or `parameters`; the plugin forwards it as `input_schema`, except that
+a schema over 64 KiB is left out, and a tool without the forwarded schema keeps the gateway's
+placeholder. OpenClaw's Tool Search already keeps MCP tool schemas out of the request by default, so
+skills are the main context cost.

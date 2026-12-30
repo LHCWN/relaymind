@@ -225,9 +225,9 @@ skill's `content_hash` is the hash of its `SKILL.md` and changes with the body. 
 1 MiB has no such hash: its `content_hash` covers only the description as sent, shortened and redacted.
 
 For MCP tools the request's `input_schema` is the real host-exposed JSON Schema when the plugin's tools file
-carries one, under `input_schema`, `inputSchema` or `parameters`; without one it is the placeholder
-`{"type":"object"}`. The plugin forwards it as `input_schema` and the gateway recomputes `schema_hash` from it, so
-a changed real schema changes the record and the pair a selector syncs.
+carries one, under `input_schema`, `inputSchema` or `parameters`, and it is at most 64 KiB; a larger one or none is
+the placeholder `{"type":"object"}`. The plugin forwards it as `input_schema` and the gateway recomputes
+`schema_hash` from it, so a changed real schema changes the record and the pair a selector syncs.
 
 ## Keep your selector in sync
 
@@ -439,7 +439,8 @@ work together, not how well a real model ranks.
 OpenClaw's Tool Search already keeps MCP tool schemas out of the request by default, so tools cost little
 context. A plugin can refuse a tool call, but OpenClaw's plugin API gives it no list of the host's tools, so
 guidance gets tools from the plugin's `toolsFile`, a JSON list of `{"name","description","input_schema"?}`. The
-schema may also be written as `inputSchema` or `parameters`; the plugin forwards it as `input_schema`.
+schema may also be written as `inputSchema` or `parameters`; the plugin forwards it as `input_schema`, except that
+a schema over 64 KiB is left out.
 
 `relaymind openclaw guidance --tools-file PATH` writes that file from `openclaw mcp probe --json`, which connects to
 each server in `mcp.servers` and applies its tool filter. Run it again when your servers change. A probe tool that

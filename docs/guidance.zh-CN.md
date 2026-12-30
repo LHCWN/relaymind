@@ -164,7 +164,7 @@ openclaw skills info <name> --json        # filePath 是该技能的 SKILL.md，
 
 这只是预热。能选哪些由每个请求中的列表决定，它可能因智能体和会话而不同。用技能名 `identity.package_id` 匹配已索引的记录。插件会发送每个技能的 SHA-256，所以技能的 `content_hash` 是其 `SKILL.md` 的哈希，正文变化时它也会变化。文件大于 1 MiB 的技能没有这个哈希，其 `content_hash` 只覆盖发送的描述（经过截断和脱敏）。
 
-对于 MCP 工具，当插件的工具文件带有真实 schema 时（写在 `input_schema`、`inputSchema` 或 `parameters` 下），请求中的 `input_schema` 就是主机暴露的真实 JSON Schema；没有时才是占位符 `{"type":"object"}`。插件会将其作为 `input_schema` 转发，网关据此重新计算 `schema_hash`，所以真实 schema 变化会改变记录和选择器同步的配对。
+对于 MCP 工具，当插件的工具文件带有真实 schema 时（写在 `input_schema`、`inputSchema` 或 `parameters` 下，且不超过 64 KiB），请求中的 `input_schema` 就是主机暴露的真实 JSON Schema；过大或没有时都是占位符 `{"type":"object"}`。插件会将其作为 `input_schema` 转发，网关据此重新计算 `schema_hash`，所以真实 schema 变化会改变记录和选择器同步的配对。
 
 ## 让选择器保持同步
 

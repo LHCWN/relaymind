@@ -197,7 +197,7 @@ _GENERATOR_ANCHORS = {
         {
             # 0.78 real MCP tool input schemas in guidance (RM45, RM47, RM49); subject to the
             # owner's review.
-            ("dfa31bcdfeaf082c12be235344431c46ab26ad92e651bfa286af57fb094bedc6", 704835),
+            ("88556724c29772a6af66ae1e1194925fe3dc7ab21a3112b389d7948462ef9e2a", 704947),
             # 0.77 selector catalog revision above the offer limit (RM49, AC44; #323); subject to
             # the owner's review.
             ("804a1c7b03dc9d9db1b85b2cafa4a0a7d42858ad9287f6649b7bb771788456cc", 703431),

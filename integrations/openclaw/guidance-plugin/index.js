@@ -33,6 +33,8 @@ const MAX_SKILL_FILE_BYTES = 1024 * 1024;
 // (spec 0.72). A skill past it goes without file fields this turn and is read on a later one.
 const MAX_HASH_BYTES_PER_TURN = 64 * 1024 * 1024;
 const MAX_PATH_BYTES = 2048;
+// The gateway refuses a real tool schema above this many canonical UTF-8 bytes (spec 0.78).
+const MAX_TOOL_SCHEMA_BYTES = 64 * 1024;
 // The gateway refuses a body above 32 MiB; 20,000 long descriptions can pass that, so keep a margin.
 const MAX_BODY_BYTES = 31 * 1024 * 1024;
 // Letters and digits of any language, with . _ : - inside. No spaces, so a name cannot be a sentence.
@@ -573,7 +575,9 @@ function readTools(path) {
 /** A tool file entry's real input schema, under the key the host or operator used. */
 function toolSchema(tool) {
   for (const key of ["input_schema", "inputSchema", "parameters"]) {
-    if (isObject(tool?.[key])) return tool[key];
+    if (isObject(tool?.[key])) {
+      return Buffer.byteLength(JSON.stringify(tool[key])) <= MAX_TOOL_SCHEMA_BYTES ? tool[key] : undefined;
+    }
   }
   return undefined;
 }
@@ -617,24 +621,30 @@ const hasSchema = (asset) => Object.hasOwn(asset, "input_schema");
 
 /**
  * The request as JSON under the body limit. The file fields go first, since a hint needs none of
- * them; only then are descriptions shortened in steps.
+ * them, then real tool schemas; only then are descriptions shortened in steps.
  */
 export function fitBody(body, limit = MAX_BODY_BYTES) {
   return fit(body, limit).json;
 }
 
-/** fitBody, and whether the JSON kept any file fields. */
+/** fitBody, and whether the JSON kept any file fields or real tool schemas. */
 function fit(body, limit = MAX_BODY_BYTES) {
+  let assets = body.assets;
+  const result = (json) => ({ json, files: assets.some(hasFile), schemas: assets.some(hasSchema) });
   let json = JSON.stringify(body);
-  if (Buffer.byteLength(json) <= limit) return { json, files: body.assets.some(hasFile) };
-  const assets = body.assets.map(bare);
+  if (Buffer.byteLength(json) <= limit) return result(json);
+  assets = assets.map(bare);
   json = JSON.stringify({ ...body, assets });
+  if (Buffer.byteLength(json) > limit && assets.some(hasSchema)) {
+    assets = assets.map(noSchema);
+    json = JSON.stringify({ ...body, assets });
+  }
   let room = MAX_DESCRIPTION_BYTES;
   while (Buffer.byteLength(json) > limit && room > 16) {
     room = Math.floor(room / 2);
     json = JSON.stringify({ ...body, assets: assets.map((a) => ({ ...a, description: clip(a.description, room) })) });
   }
-  return { json, files: false };
+  return result(json);
 }
 
 /**
@@ -665,13 +675,13 @@ export async function ask(config, token, text, recent, assets, files, schemas, l
     });
   const first = fit(body, bodyLimit);
   let response = await post(first.json);
-  if (response.status === 400 && (first.files || body.assets.some(hasSchema))) {
+  if (response.status === 400 && (first.files || first.schemas)) {
     // An unreadable body keeps its connection until it is collected, so release it first.
     await response.body?.cancel().catch(() => {});
     let retry = body;
     let droppedSchema = false;
     let droppedFiles = false;
-    if (schemas.send && body.assets.some(hasSchema)) {
+    if (schemas.send && first.schemas) {
       retry = { ...retry, assets: retry.assets.map(noSchema) };
       droppedSchema = true;
     } else if (files.send && first.files) {

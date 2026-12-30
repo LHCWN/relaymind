@@ -17,7 +17,8 @@ pre-release development.
   and writes one that `mcp probe` reports; a tool whose host genuinely has no schema keeps the placeholder
   `{"type":"object"}`. A changed real schema changes the tool record, its `content_hash` and `schema_hash`, and the
   catalog revision. The plugin retries without the newer field group an older gateway refuses, and a request carrying
-  both real schemas and skill file fields gets one more attempt without either.
+  both real schemas and skill file fields gets one more attempt without either. A schema over 64 KiB is left out, and
+  a request over the body limit drops file fields, then real schemas, before shortening descriptions.
 - `relaymind.openclaw.example.toml` (RM26; RM45; sections 7.7 and 14.1): a starter launch file for per-prompt
   guidance in OpenClaw. It starts as it is, with a placeholder `[external_model]` table and word-match guidance, so
   a first start needs no local model, no download and no API key. The README and both guidance tutorials name it.

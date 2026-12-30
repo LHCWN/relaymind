@@ -487,7 +487,17 @@ def _probed_entries(code: int, out: str, err_text: str) -> list[dict] | str:
         return f"these MCP servers did not answer: {', '.join(servers) or 'unknown'}"
     if code != 0:  # The probe command itself failed, so no server is to blame.
         return err_text.strip()[:300] or "the host's MCP list could not be read"
-    return entries
+    by_name: dict[str, dict] = {}
+    for entry in entries:
+        prev = by_name.get(entry["name"])
+        if prev is None:
+            by_name[entry["name"]] = entry
+        else:
+            merged = entry if prev["schema"] is None and entry["schema"] is not None else prev
+            if not merged["description"]:
+                merged = {**merged, "description": prev["description"] or entry["description"]}
+            by_name[entry["name"]] = merged
+    return list(by_name.values())
 
 
 def _probed_tools(code: int, out: str, err_text: str) -> list[str] | str:

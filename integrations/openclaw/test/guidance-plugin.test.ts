@@ -309,6 +309,29 @@ describe("the guidance hook", () => {
     const body = JSON.parse(String(fetcher.mock.calls[0]![1].body));
     expect(body.assets[0].input_schema).toEqual(schema);
   });
+
+  it("skips a schema over 64 KiB and keeps schemas at the limit", async () => {
+    const big = { type: "object", description: "x".repeat(64 * 1024) };
+    const empty = JSON.stringify({ type: "object", description: "" });
+    const edge = { type: "object", description: "y".repeat(64 * 1024 - Buffer.byteLength(empty)) };
+    expect(Buffer.byteLength(JSON.stringify(big))).toBeGreaterThan(64 * 1024);
+    expect(Buffer.byteLength(JSON.stringify(edge))).toBe(64 * 1024);
+    const small = { type: "object", properties: { q: { type: "string" } } };
+    const toolsFile = join(dir, "tools.json");
+    writeFileSync(toolsFile, JSON.stringify([
+      { name: "github__big", description: "Big", inputSchema: big },
+      { name: "github__edge", description: "Edge", inputSchema: edge },
+      { name: "github__small", description: "Small", inputSchema: small },
+    ]));
+    const fetcher = gateway(picks([]));
+    vi.stubGlobal("fetch", fetcher);
+    const { handlers } = load({ toolsFile }, []);
+    await handlers.before_prompt_build(EVENT, CTX);
+    const body = JSON.parse(String(fetcher.mock.calls[0]![1].body));
+    expect(body.assets[0]).toEqual({ name: "github__big", kind: "mcp_tool", description: "Big" });
+    expect(body.assets[1].input_schema).toEqual(edge);
+    expect(body.assets[2].input_schema).toEqual(small);
+  });
 });
 
 // A gateway older than the real tool schema field refuses it like the file fields.
@@ -409,8 +432,9 @@ describe("a gateway that refuses real tool schemas", () => {
       ...body,
       assets: [skill, { name: tool.name, kind: tool.kind, description: tool.description }],
     };
-    const limit = Buffer.byteLength(JSON.stringify(withoutSchema)) + 10;
-    expect(Buffer.byteLength(JSON.stringify(withoutFiles))).toBeGreaterThan(limit);
+    const limit = Buffer.byteLength(JSON.stringify(withoutFiles)) + 10;
+    expect(Buffer.byteLength(JSON.stringify(body))).toBeGreaterThan(limit);
+    expect(Buffer.byteLength(JSON.stringify(withoutSchema))).toBeLessThanOrEqual(limit);
     const fetcher = vi.fn(async (_url: string, init: RequestInit) => {
       const sent = JSON.parse(String(init.body));
       const files = sent.assets.some((a: object) => "content_hash" in a);
@@ -443,6 +467,42 @@ describe("a gateway that refuses real tool schemas", () => {
     expect(attempts[2]!.assets[1].input_schema).toBeUndefined();
     expect(files.send).toBe(false);
     expect(schemas.send).toBe(false);
+  });
+
+  it("does not disable schemas when the body limit drops them", async () => {
+    const assets = [{
+      name: "weather",
+      kind: "mcp_tool",
+      description: "Current weather",
+      input_schema: { type: "object", description: "x".repeat(1000) },
+    }];
+    const withoutSchema = {
+      schema_version: 1,
+      task_text: "x",
+      assets: [{ name: "weather", kind: "mcp_tool", description: "Current weather" }],
+    };
+    const limit = Buffer.byteLength(JSON.stringify(withoutSchema)) + 10;
+    const fetcher = vi.fn(async (_url: string, init: RequestInit) => {
+      const sent = JSON.parse(String(init.body));
+      expect(sent.assets[0].input_schema).toBeUndefined();
+      return new Response(JSON.stringify({ picks: [] }), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetcher);
+    const files = { send: true };
+    const schemas = { send: true };
+    await ask(
+      { origin: "http://127.0.0.1:8080", timeoutMs: 5000 },
+      "app-token",
+      "x",
+      "",
+      assets,
+      files,
+      schemas,
+      logger,
+      limit,
+    );
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(schemas.send).toBe(true);
   });
 });
 
@@ -947,6 +1007,20 @@ describe("the request size (review of PR 285)", () => {
     expect(body.assets[0].content_hash).toBeUndefined();
     expect(body.assets[0].description.length).toBeLessThan(2000);
     expect(body.assets[0].description.length).toBeGreaterThan(16);
+  });
+
+  it("drops real tool schemas before it shortens descriptions", () => {
+    const file = { content_hash: "a".repeat(64), path: `/${"p".repeat(1500)}/SKILL.md`, size_bytes: 10 };
+    const assets = [
+      { name: "s", kind: "skill", description: "skill description", ...file },
+      { name: "t", kind: "mcp_tool", description: "tool description", input_schema: { type: "object", description: "s".repeat(5000) } },
+    ];
+    const json = fitBody({ schema_version: 1, task_text: "x", assets }, 300);
+    expect(Buffer.byteLength(json)).toBeLessThanOrEqual(300);
+    expect(JSON.parse(json).assets).toEqual([
+      { name: "s", kind: "skill", description: "skill description" },
+      { name: "t", kind: "mcp_tool", description: "tool description" },
+    ]);
   });
 
   it("leaves a request that already fits alone", () => {

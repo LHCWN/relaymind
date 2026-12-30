@@ -810,6 +810,37 @@ def test_a_probe_object_may_have_no_description(host, plugin, tmp_path, monkeypa
     ]
 
 
+def test_a_probe_that_repeats_a_tool_name_keeps_one_entry(host, plugin, tmp_path, monkeypatch):
+    schema = {"type": "object", "properties": {"query": {"type": "string"}}}
+    monkeypatch.setenv(
+        "STUB_PROBE",
+        json.dumps(
+            {
+                "servers": {"weather": {"tools": 3}},
+                "tools": [
+                    "weather__search",
+                    {"name": "weather__search", "description": "Search the weather"},
+                    {"name": "weather__search", "inputSchema": schema},
+                ],
+                "diagnostics": [],
+            }
+        ),
+    )
+    path = tmp_path / "tools.json"
+    out = Out()
+    assert run(host, plugin, out, tools_file=path) == 0
+    assert json.loads(path.read_text("utf-8")) == [
+        {
+            "name": "weather__search",
+            "description": "Search the weather",
+            "inputSchema": schema,
+            "generated": True,
+        }
+    ]
+    assert "1 tool" in out.text
+    assert "There is no description" not in out.text
+
+
 def test_a_tools_file_it_is_not_allowed_to_read_is_refused(host, plugin, tmp_path, monkeypatch):
     path = tmp_path / "tools.json"
 

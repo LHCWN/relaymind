@@ -5,7 +5,7 @@ import hashlib
 
 import pytest
 
-from relaymind.canonical import canonical_digest
+from relaymind.canonical import canonical_digest, canonical_json
 from relaymind.guidance import (
     GuidanceError,
     GuidanceSettings,
@@ -268,6 +268,28 @@ def test_a_changed_tool_schema_changes_the_asset_identity():
 def test_an_invalid_tool_schema_is_refused(tool):
     with pytest.raises(GuidanceError):
         parse_guidance_request(dict(schema_version=1, task_text="x", assets=[tool]))
+
+
+def test_a_tool_schema_at_the_64_kib_limit_is_accepted_and_one_byte_over_is_refused():
+    limit = 64 * 1024
+    overhead = len(canonical_json({"type": "object", "description": ""}).encode("utf-8"))
+    fits = asset(
+        "a",
+        "d",
+        kind="mcp_tool",
+        input_schema={"type": "object", "description": "x" * (limit - overhead)},
+    )
+    assert len(canonical_json(fits["input_schema"]).encode("utf-8")) == limit
+    parse_guidance_request(dict(schema_version=1, task_text="x", assets=[fits]))
+    too_big = asset(
+        "a",
+        "d",
+        kind="mcp_tool",
+        input_schema={"type": "object", "description": "x" * (limit - overhead + 1)},
+    )
+    assert len(canonical_json(too_big["input_schema"]).encode("utf-8")) == limit + 1
+    with pytest.raises(GuidanceError):
+        parse_guidance_request(dict(schema_version=1, task_text="x", assets=[too_big]))
 
 
 # --- keywords -------------------------------------------------------------------------------
