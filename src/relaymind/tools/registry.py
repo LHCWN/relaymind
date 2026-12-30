@@ -40,9 +40,6 @@ from typing import Any
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError, ValidationError
 from jsonschema_specifications import REGISTRY as _SPECIFICATIONS
-from referencing import Resource
-from referencing.exceptions import Unresolvable
-from referencing.jsonschema import DRAFT202012, specification_with
 
 from relaymind.adapters.base import ToolSchema
 from relaymind.canonical import canonical_digest
@@ -52,6 +49,9 @@ from relaymind.schema_util import (
     freeze_json,
     load_packaged_schema,
 )
+from relaymind.schema_util import (
+    check_parameters_schema as check_parameters_schema,
+)
 from relaymind.store import TraceClock
 
 # Section 11: two seconds unless a tool declares a shorter timeout.
@@ -59,38 +59,6 @@ MAX_TOOL_TIMEOUT_SECONDS = 2.0
 
 TOOL_RESULT_SCHEMA: dict[str, Any] = load_packaged_schema(__package__, "tool_result.v1.json")
 _RESULT_VALIDATOR = Draft202012Validator(TOOL_RESULT_SCHEMA)
-
-
-def check_parameters_schema(schema: Mapping[str, Any]) -> None:
-    """Raise SchemaError unless schema is a JSON Schema the gateway can apply (RM09, RM19).
-
-    The schema must pass the draft 2020-12 meta-schema, and every $ref
-    and $dynamicRef in it must resolve inside the schema itself or to a
-    published meta-schema. The gateway never retrieves a schema from
-    anywhere else (RM01), so a reference it cannot resolve here would
-    make every argument check fail.
-    """
-    Draft202012Validator.check_schema(schema)
-    dialect = schema.get("$schema")
-    specification = specification_with(
-        dialect if isinstance(dialect, str) else "urn:unknown-dialect", default=DRAFT202012
-    )
-    resource = specification.create_resource(schema)
-    _check_references(_SPECIFICATIONS.resolver_with_root(resource), resource)
-
-
-def _check_references(resolver: Any, resource: Resource[Any]) -> None:
-    contents = resource.contents
-    if isinstance(contents, Mapping):
-        for keyword in ("$ref", "$dynamicRef"):
-            reference = contents.get(keyword)
-            if isinstance(reference, str):
-                try:
-                    resolver.lookup(reference)
-                except Unresolvable:
-                    raise SchemaError(f"{keyword} {reference!r} does not resolve") from None
-    for subresource in resource.subresources():
-        _check_references(resolver.in_subresource(subresource), subresource)
 
 
 def parameters_validator(schema: Mapping[str, Any]) -> Any:

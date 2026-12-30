@@ -15,8 +15,12 @@ from importlib import resources
 from typing import Any, NoReturn
 
 from jsonschema import Draft202012Validator
-from jsonschema.exceptions import ValidationError
+from jsonschema.exceptions import SchemaError, ValidationError
 from jsonschema.validators import extend
+from jsonschema_specifications import REGISTRY as _SPECIFICATIONS
+from referencing import Resource
+from referencing.exceptions import Unresolvable
+from referencing.jsonschema import DRAFT202012, specification_with
 
 
 def _same_json(left: object, right: object) -> bool:
@@ -59,6 +63,38 @@ StrictValidator = extend(
 def load_packaged_schema(package: str, name: str) -> dict[str, Any]:
     """Load ``schemas/<name>`` published inside a package."""
     return json.loads(resources.files(package).joinpath("schemas", name).read_text("utf-8"))
+
+
+def check_parameters_schema(schema: Mapping[str, Any]) -> None:
+    """Raise SchemaError unless schema is a JSON Schema the gateway can apply (RM09, RM19).
+
+    The schema must pass the draft 2020-12 meta-schema, and every $ref
+    and $dynamicRef in it must resolve inside the schema itself or to a
+    published meta-schema. The gateway never retrieves a schema from
+    anywhere else (RM01), so a reference it cannot resolve here would
+    make every argument check fail.
+    """
+    Draft202012Validator.check_schema(schema)
+    dialect = schema.get("$schema")
+    specification = specification_with(
+        dialect if isinstance(dialect, str) else "urn:unknown-dialect", default=DRAFT202012
+    )
+    resource = specification.create_resource(schema)
+    _check_references(_SPECIFICATIONS.resolver_with_root(resource), resource)
+
+
+def _check_references(resolver: Any, resource: Resource[Any]) -> None:
+    contents = resource.contents
+    if isinstance(contents, Mapping):
+        for keyword in ("$ref", "$dynamicRef"):
+            reference = contents.get(keyword)
+            if isinstance(reference, str):
+                try:
+                    resolver.lookup(reference)
+                except Unresolvable:
+                    raise SchemaError(f"{keyword} {reference!r} does not resolve") from None
+    for subresource in resource.subresources():
+        _check_references(resolver.in_subresource(subresource), subresource)
 
 
 def is_closed_mapping(value: object, fields: Collection[str], *, exact: bool = True) -> bool:

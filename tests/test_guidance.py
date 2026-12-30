@@ -5,6 +5,7 @@ import hashlib
 
 import pytest
 
+from relaymind.canonical import canonical_digest, canonical_json
 from relaymind.guidance import (
     GuidanceError,
     GuidanceSettings,
@@ -16,8 +17,8 @@ from relaymind.guidance import (
 )
 
 
-def asset(name, description, kind="skill"):
-    return dict(name=name, kind=kind, description=description)
+def asset(name, description, kind="skill", **extra):
+    return dict(name=name, kind=kind, description=description, **extra)
 
 
 CATALOG = [
@@ -197,6 +198,98 @@ def test_tools_are_chosen_like_skills():
     result = run(req("add a comment to the pull request"))
     assert result["picks"][0]["name"] == "github__add_comment"
     assert result["picks"][0]["kind"] == "mcp_tool"
+
+
+TOOL_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "repository": {"type": "string"},
+        "body": {"type": "string"},
+    },
+    "required": ["repository", "body"],
+}
+
+
+def test_a_real_tool_schema_reaches_the_selector_record():
+    tool = asset(
+        "github__add_comment",
+        "Add a comment to a pull request",
+        kind="mcp_tool",
+        input_schema=TOOL_SCHEMA,
+    )
+    selector = Selector(ranked)
+    run(req("add a comment", assets=[tool]), HTTP, selector=selector)
+    record = selector.requests[0].data["catalog"][0]
+    assert record["identity"]["input_schema"] == TOOL_SCHEMA
+    assert record["identity"]["schema_hash"] == canonical_digest(TOOL_SCHEMA)
+
+
+def test_a_tool_without_a_schema_keeps_the_placeholder():
+    selector = Selector(ranked)
+    run(req(), HTTP, selector=selector)
+    tool = next(r for r in selector.requests[0].data["catalog"] if r["kind"] == "mcp_tool")
+    assert tool["identity"]["input_schema"] == {"type": "object"}
+    assert tool["identity"]["schema_hash"] == canonical_digest({"type": "object"})
+
+
+def test_a_changed_tool_schema_changes_the_asset_identity():
+    first = asset(
+        "github__add_comment",
+        "Add a comment to a pull request",
+        kind="mcp_tool",
+        input_schema=TOOL_SCHEMA,
+    )
+    second = dict(
+        first,
+        input_schema={**TOOL_SCHEMA, "required": ["repository"]},
+    )
+    before, after = Selector(ranked), Selector(ranked)
+    run(req("add a comment", assets=[first]), HTTP, selector=before)
+    run(req("add a comment", assets=[second]), HTTP, selector=after)
+    old = before.requests[0].data["catalog"][0]
+    new = after.requests[0].data["catalog"][0]
+    assert old["identity"]["schema_hash"] != new["identity"]["schema_hash"]
+    assert old["content_hash"] != new["content_hash"]
+
+
+@pytest.mark.parametrize(
+    "tool",
+    [
+        asset("a", "d", kind="mcp_tool", input_schema=[]),
+        asset("a", "d", kind="skill", input_schema=TOOL_SCHEMA),
+        asset(
+            "a",
+            "d",
+            kind="mcp_tool",
+            input_schema={"type": "object", "$ref": "https://example.com/schema.json"},
+        ),
+    ],
+)
+def test_an_invalid_tool_schema_is_refused(tool):
+    with pytest.raises(GuidanceError):
+        parse_guidance_request(dict(schema_version=1, task_text="x", assets=[tool]))
+
+
+def test_a_tool_schema_at_the_64_kib_limit_is_accepted_and_one_byte_over_is_refused():
+    limit = 64 * 1024
+    overhead = len(canonical_json({"type": "object", "description": ""}).encode("utf-8"))
+    fits = asset(
+        "a",
+        "d",
+        kind="mcp_tool",
+        input_schema={"type": "object", "description": "x" * (limit - overhead)},
+    )
+    assert len(canonical_json(fits["input_schema"]).encode("utf-8")) == limit
+    parse_guidance_request(dict(schema_version=1, task_text="x", assets=[fits]))
+    too_big = asset(
+        "a",
+        "d",
+        kind="mcp_tool",
+        input_schema={"type": "object", "description": "x" * (limit - overhead + 1)},
+    )
+    assert len(canonical_json(too_big["input_schema"]).encode("utf-8")) == limit + 1
+    with pytest.raises(GuidanceError):
+        parse_guidance_request(dict(schema_version=1, task_text="x", assets=[too_big]))
 
 
 # --- keywords -------------------------------------------------------------------------------

@@ -42,10 +42,14 @@ def record_hash(record: Mapping) -> str:
 
 
 def _item_key(item: Mapping) -> bytes:
-    """A digest of everything a record is projected from. The name carries its length and the
-    hash is 64 digits or nothing, so two different entries never give one text."""
+    """A digest of everything a record is projected from. The name and schema carry their
+    lengths and the hash is 64 digits or nothing, so two different entries never give one text."""
     name = item["name"]
-    text = f"{item['kind']}\0{len(name)}\0{name}{item.get('content_hash') or ''}\0"
+    schema = canonical_json(item["input_schema"]) if "input_schema" in item else ""
+    text = (
+        f"{item['kind']}\0{len(name)}\0{name}{item.get('content_hash') or ''}\0"
+        f"{len(schema)}\0{schema}\0"
+    )
     return hashlib.blake2b(
         (text + item["description"]).encode("utf-8", "surrogatepass"), digest_size=16
     ).digest()

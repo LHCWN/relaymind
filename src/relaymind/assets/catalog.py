@@ -18,8 +18,12 @@ from jsonschema.protocols import Validator
 
 from relaymind.canonical import canonical_digest, canonical_json
 from relaymind.redaction import redact_text, scrub
-from relaymind.schema_util import StrictValidator, freeze_json, load_packaged_schema
-from relaymind.tools.registry import check_parameters_schema
+from relaymind.schema_util import (
+    StrictValidator,
+    check_parameters_schema,
+    freeze_json,
+    load_packaged_schema,
+)
 
 # Spec 14.5 offer caps: one offered projection, in records and canonical bytes.
 MAX_OFFER_RECORDS = 1000

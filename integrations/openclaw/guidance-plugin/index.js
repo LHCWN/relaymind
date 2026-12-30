@@ -33,6 +33,8 @@ const MAX_SKILL_FILE_BYTES = 1024 * 1024;
 // (spec 0.72). A skill past it goes without file fields this turn and is read on a later one.
 const MAX_HASH_BYTES_PER_TURN = 64 * 1024 * 1024;
 const MAX_PATH_BYTES = 2048;
+// The gateway refuses a real tool schema above this many canonical UTF-8 bytes (spec 0.78).
+const MAX_TOOL_SCHEMA_BYTES = 64 * 1024;
 // The gateway refuses a body above 32 MiB; 20,000 long descriptions can pass that, so keep a margin.
 const MAX_BODY_BYTES = 31 * 1024 * 1024;
 // Letters and digits of any language, with . _ : - inside. No spaces, so a name cannot be a sentence.
@@ -570,16 +572,27 @@ function readTools(path) {
   return toolsCache.tools;
 }
 
+/** A tool file entry's real input schema, under the key the host or operator used. */
+function toolSchema(tool) {
+  for (const key of ["input_schema", "inputSchema", "parameters"]) {
+    if (isObject(tool?.[key])) {
+      return Buffer.byteLength(JSON.stringify(tool[key])) <= MAX_TOOL_SCHEMA_BYTES ? tool[key] : undefined;
+    }
+  }
+  return undefined;
+}
+
 function hostAssets(snapshot, toolsFile, logger) {
   const assets = [];
   const budget = { bytes: MAX_HASH_BYTES_PER_TURN };
   const seen = new Set();
-  const add = (name, kind, description, file) => {
+  const add = (name, kind, description, file, schema) => {
     const key = `${kind}:${name}`;
     if (typeof name !== "string" || !name || Buffer.byteLength(name) > MAX_NAME_BYTES || seen.has(key) || assets.length >= MAX_ASSETS) return;
     seen.add(key);
     const asset = { name, kind, description: clip(typeof description === "string" ? description : "", MAX_DESCRIPTION_BYTES) };
     if (file) Object.assign(asset, file);
+    if (schema !== undefined) asset.input_schema = schema;
     assets.push(asset);
   };
   for (const entry of snapshot?.skills ?? []) {
@@ -590,7 +603,7 @@ function hostAssets(snapshot, toolsFile, logger) {
   }
   if (toolsFile) {
     try {
-      for (const tool of readTools(toolsFile)) add(tool.name, "mcp_tool", tool.description);
+      for (const tool of readTools(toolsFile)) add(tool.name, "mcp_tool", tool.description, null, toolSchema(tool));
     } catch {
       logger.warn("relaymind-guidance could not read toolsFile; going on with skills only");
     }
@@ -602,36 +615,53 @@ const FILE_FIELDS = ["content_hash", "path", "size_bytes"];
 const hasFile = (asset) => FILE_FIELDS.some((key) => key in asset);
 /** An asset without the skill file fields of spec 0.72. */
 const bare = ({ content_hash, path, size_bytes, ...rest }) => rest;
+/** An asset without the real tool schema, for a gateway that does not take it (spec 0.78). */
+const noSchema = ({ input_schema, ...rest }) => rest;
+const hasSchema = (asset) => Object.hasOwn(asset, "input_schema");
 
 /**
  * The request as JSON under the body limit. The file fields go first, since a hint needs none of
- * them; only then are descriptions shortened in steps.
+ * them, then real tool schemas; only then are descriptions shortened in steps.
  */
 export function fitBody(body, limit = MAX_BODY_BYTES) {
   return fit(body, limit).json;
 }
 
-/** fitBody, and whether the JSON kept any file fields. */
+/** fitBody, and whether the JSON kept any file fields or real tool schemas. */
 function fit(body, limit = MAX_BODY_BYTES) {
+  let assets = body.assets;
+  const result = (json) => ({ json, files: assets.some(hasFile), schemas: assets.some(hasSchema) });
   let json = JSON.stringify(body);
-  if (Buffer.byteLength(json) <= limit) return { json, files: body.assets.some(hasFile) };
-  const assets = body.assets.map(bare);
+  if (Buffer.byteLength(json) <= limit) return result(json);
+  assets = assets.map(bare);
   json = JSON.stringify({ ...body, assets });
+  if (Buffer.byteLength(json) > limit && assets.some(hasSchema)) {
+    assets = assets.map(noSchema);
+    json = JSON.stringify({ ...body, assets });
+  }
   let room = MAX_DESCRIPTION_BYTES;
   while (Buffer.byteLength(json) > limit && room > 16) {
     room = Math.floor(room / 2);
     json = JSON.stringify({ ...body, assets: assets.map((a) => ({ ...a, description: clip(a.description, room) })) });
   }
-  return { json, files: false };
+  return result(json);
 }
 
 /**
- * Ask the gateway. A gateway older than 0.72 answers HTTP 400 to the file fields, so a refused
- * request that had them is sent once more without them, within the same time limit. `files` holds
- * whether this process still sends them: it turns off only after the request without them worked.
+ * Ask the gateway. A gateway older than 0.72 answers HTTP 400 to the file fields, and one older
+ * than 0.78 answers HTTP 400 to real tool schemas. A refused request is sent again without the
+ * newer fields it carried, within the same time limit. `files` and `schemas` hold whether this
+ * process still sends them: each turns off only after a request without it worked.
  */
-async function ask(config, token, text, recent, assets, files, logger) {
-  const body = { schema_version: 1, task_text: clip(text, MAX_TASK_BYTES), assets: files.send ? assets : assets.map(bare) };
+export async function ask(config, token, text, recent, assets, files, schemas, logger, bodyLimit = MAX_BODY_BYTES) {
+  const optional = (list) =>
+    list.map((asset) => {
+      let kept = asset;
+      if (!files.send) kept = bare(kept);
+      if (!schemas.send) kept = noSchema(kept);
+      return kept;
+    });
+  const body = { schema_version: 1, task_text: clip(text, MAX_TASK_BYTES), assets: optional(assets) };
   if (recent) body.recent_text = recent;
   if (config.maxPicks !== undefined) body.max_picks = config.maxPicks;
   const signal = AbortSignal.timeout(config.timeoutMs);
@@ -643,15 +673,38 @@ async function ask(config, token, text, recent, assets, files, logger) {
       redirect: "manual",
       signal,
     });
-  const first = fit(body);
+  const first = fit(body, bodyLimit);
   let response = await post(first.json);
-  if (response.status === 400 && first.files) {
-    // An unread body keeps its connection until it is collected, so release it first.
+  if (response.status === 400 && (first.files || first.schemas)) {
+    // An unreadable body keeps its connection until it is collected, so release it first.
     await response.body?.cancel().catch(() => {});
-    response = await post(fitBody({ ...body, assets: body.assets.map(bare) }));
+    let retry = body;
+    let droppedSchema = false;
+    let droppedFiles = false;
+    if (schemas.send && first.schemas) {
+      retry = { ...retry, assets: retry.assets.map(noSchema) };
+      droppedSchema = true;
+    } else if (files.send && first.files) {
+      retry = { ...retry, assets: retry.assets.map(bare) };
+      droppedFiles = true;
+    }
+    const second = fit(retry, bodyLimit);
+    response = await post(second.json);
+    if (droppedSchema && files.send && second.files && response.status === 400) {
+      await response.body?.cancel().catch(() => {});
+      retry = { ...retry, assets: retry.assets.map(bare) };
+      droppedFiles = true;
+      response = await post(fitBody(retry, bodyLimit));
+    }
     if (response.status === 200) {
-      files.send = false;
-      logger.info("relaymind-guidance: the gateway refused the skill file fields, so it sends none from now on. Upgrade the gateway to 0.72 or later for selector sync.");
+      if (droppedSchema) {
+        schemas.send = false;
+        logger.info("relaymind-guidance: the gateway refused real tool schemas, so it sends none from now on. Upgrade the gateway to 0.78 or later for them.");
+      }
+      if (droppedFiles) {
+        files.send = false;
+        logger.info("relaymind-guidance: the gateway refused the skill file fields, so it sends none from now on. Upgrade the gateway to 0.72 or later for selector sync.");
+      }
     }
   }
   if (response.status !== 200) throw new Error(`guidance answered HTTP ${response.status}`);
@@ -672,8 +725,10 @@ function register(api) {
     );
   }
   const strict = config.limit === "strict";
-  // Whether requests still carry the skill file fields (spec 0.72); see ask.
+  // Whether requests still carry the skill file fields (spec 0.72) and real tool schemas
+  // (spec 0.78); see ask.
   const files = { send: true };
+  const schemas = { send: true };
   let warnedAboutLoad = false;
   const warnAboutLoad = (snapshot) => {
     const cap = api.config?.skills?.limits?.maxSkillsLoadedPerSource ?? HOST_DEFAULT_SKILLS_LOADED;
@@ -726,7 +781,7 @@ function register(api) {
       const assets = hostAssets(snapshot, config.toolsFile, api.logger);
       if (!assets.length) return {};
       if (state) state.offer = newOffer(snapshot, assets, ctx?.workspaceDir);
-      const answer = await ask(config, token, text, recentUserText(event?.messages, text), assets, files, api.logger);
+      const answer = await ask(config, token, text, recentUserText(event?.messages, text), assets, files, schemas, api.logger);
       if (!Array.isArray(answer?.picks)) return {};
       const offered = new Set(assets.map((a) => `${a.kind}:${a.name}`));
       // Only a pick the hint can name counts, so a strict limit never allows what the model cannot see.

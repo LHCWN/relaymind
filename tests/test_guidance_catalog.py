@@ -418,6 +418,21 @@ def test_the_revision_covers_the_redacted_record_the_selector_gets(small):
     assert "abc123" not in redacted.record(NEEDED_ID)["description"]
 
 
+def test_a_changed_tool_schema_changes_the_record_and_the_revision(small):
+    """RM45: a real MCP input schema is part of the record a selector receives."""
+    schema = dict(
+        type="object",
+        properties={"invoice": {"type": "string"}},
+        required=["invoice"],
+    )
+    before = [dict(NEEDED, input_schema=schema), *fill()]
+    after = [dict(NEEDED, input_schema={**schema, "required": []}), *fill()]
+    first, second = revision_of(before), revision_of(after)
+    assert first.record(NEEDED_ID)["identity"]["input_schema"] == schema
+    assert first.revision != second.revision
+    assert first.entries != second.entries
+
+
 # --- select by revision -------------------------------------------------------------------------
 
 
