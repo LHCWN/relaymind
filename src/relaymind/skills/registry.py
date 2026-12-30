@@ -58,24 +58,50 @@ _EXAMPLE_LANGUAGES: tuple[str, ...] = ("en", "zh")
 
 
 def parse_example_requests(text: str) -> tuple[str, ...]:
-    """Parse English and Chinese example requests from an examples.json text, in order."""
+    """Parse English and Chinese example requests from an examples.json text, in order.
+
+    Every pair carries its requests under the language keys; a language
+    side that is present needs a non-blank request. A common pair carries
+    both; Chinese is best-effort, so an English-only pair is valid. The
+    document is one JSON object with a ``pairs`` array. Anything else is
+    a ValueError: the registry refuses the package (section 4.2) rather
+    than loading a skill with a silently empty example catalog.
+    """
     try:
         data = json.loads(text)
-    except ValueError:
-        return ()
-    pairs = data.get("pairs") if isinstance(data, Mapping) else None
+    except ValueError as exc:
+        raise ValueError(f"{EXAMPLES_RESOURCE} is not valid JSON: {exc}") from exc
+    if not isinstance(data, Mapping):
+        raise ValueError(f"{EXAMPLES_RESOURCE} must be a JSON object")
+    pairs = data.get("pairs")
     if not isinstance(pairs, list):
-        return ()
+        raise ValueError(f"{EXAMPLES_RESOURCE} must have a 'pairs' array")
     found: list[str] = []
-    for pair in pairs:
+    for index, pair in enumerate(pairs):
+        where = f"{EXAMPLES_RESOURCE} pairs[{index}]"
         if not isinstance(pair, Mapping):
-            continue
+            raise ValueError(f"{where} must be a JSON object")
+        requests = 0
         for language in _EXAMPLE_LANGUAGES:
-            side = pair.get(language)
-            request = side.get("request") if isinstance(side, Mapping) else None
-            if isinstance(request, str) and request.strip():
-                found.append(request)
+            if language not in pair:
+                continue
+            side = pair[language]
+            if not isinstance(side, Mapping):
+                raise ValueError(f"{where}.{language} must be a JSON object")
+            request = side.get("request")
+            if not isinstance(request, str) or not request.strip():
+                raise ValueError(f"{where}.{language}.request must be a non-blank string")
+            found.append(request)
+            requests += 1
+        if not requests:
+            raise ValueError(f"{where} must have an 'en' or 'zh' request")
     return tuple(found)
+
+
+def _parse_examples_resource(raw: bytes) -> tuple[str, tuple[str, ...]]:
+    """Decode and validate an examples.json resource (section 4.2)."""
+    text = raw.decode("utf-8")
+    return text, parse_example_requests(text)
 
 
 SKILL_MANIFEST_SCHEMA: dict[str, Any] = load_packaged_schema(__package__, "skill_manifest.v1.json")
@@ -460,6 +486,7 @@ def _load_package(
         raise _fail(package, f"parallel_workflow {workflow!r} is not a registered workflow")
 
     texts: dict[str, str] = {}
+    examples: tuple[str, ...] = ()
     files = [(SKILL_FILENAME, skill_digest), (MANIFEST_FILENAME, manifest_digest)]
     seen = {skill_path.resolve(), manifest_path.resolve()}
     for relpath in manifest["resources"]:
@@ -474,12 +501,22 @@ def _load_package(
         seen.add(path)
         data = path.read_bytes()
         data_digest = hashlib.sha256(data).digest()
-        try:
-            texts[relpath] = cache.get_or_parse(
-                "resource", data, lambda raw: raw.decode("utf-8"), digest=data_digest
-            )
-        except UnicodeDecodeError as exc:
-            raise _fail(package, f"resource {relpath!r} is not UTF-8 text") from exc
+        if relpath == EXAMPLES_RESOURCE:
+            try:
+                texts[relpath], examples = cache.get_or_parse(
+                    "examples", data, _parse_examples_resource, digest=data_digest
+                )
+            except UnicodeDecodeError as exc:
+                raise _fail(package, f"resource {relpath!r} is not UTF-8 text") from exc
+            except ValueError as exc:
+                raise _fail(package, f"resource {relpath!r}: {exc}") from exc
+        else:
+            try:
+                texts[relpath] = cache.get_or_parse(
+                    "resource", data, lambda raw: raw.decode("utf-8"), digest=data_digest
+                )
+            except UnicodeDecodeError as exc:
+                raise _fail(package, f"resource {relpath!r} is not UTF-8 text") from exc
         files.append((relpath, data_digest))
 
     prefetch = _prefetch_calls(
@@ -500,6 +537,7 @@ def _load_package(
         package_dir=package.resolve(),
         resource_texts=MappingProxyType(texts),
         prefetch=prefetch,
+        examples=examples,
     )
 
 

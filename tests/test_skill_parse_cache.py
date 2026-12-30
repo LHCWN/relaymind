@@ -125,6 +125,16 @@ def test_invalid_edit_is_refused_after_a_cached_load(root, tools):
         first.reloaded()
 
 
+def test_a_malformed_examples_edit_is_refused_after_a_cached_load(root, tools):
+    """RM24, section 4.2: an invalid resource is refused on every load."""
+    first = load(root, tools)
+    path = root / "check-service-health" / "examples.json"
+    path.write_text('{"pairs": "not a list"}', "utf-8")
+    for _ in range(2):
+        with pytest.raises(SkillPackageError, match="examples.json"):
+            first.reloaded()
+
+
 def test_a_tool_schema_check_runs_on_every_load(root, tools):
     """RM24: a cached parse is still validated against the registered tools."""
     first = load(root, tools)

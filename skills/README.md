@@ -33,7 +33,11 @@ Each package contains:
 - `examples.json`: paired English and Chinese examples. They are
   illustrative, use the sandbox fixture values, and name the tool calls
   they assume. A test runs those calls against the sandbox and checks
-  each response with the skill's completion predicate.
+  each response with the skill's completion predicate. The file is a
+  JSON object with a `pairs` array; each pair names its language sides
+  and every side that is present needs a non-blank `request`. Chinese is
+  best-effort, so an English-only pair is valid. Malformed JSON or
+  another shape stops the gateway from starting.
 
 | Skill | Tools | Expected route | local_eligible | Completion predicate | Prefetch (`performance.prefetch = true`) |
 |-------|-------|----------------|----------------|----------------------|------------------------------------------|

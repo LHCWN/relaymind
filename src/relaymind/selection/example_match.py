@@ -103,9 +103,8 @@ def mask_identifiers(text: str, identifiers: Collection[str]) -> str:
 def example_requests(text: str) -> list[str]:
     """The English and Chinese example requests of an examples.json text, in order.
 
-    A pair without a request in a language, or a file of another shape,
-    gives nothing for it; the registry checks the package, not this file's
-    inner shape.
+    The registry validates the document at load, so a malformed text never
+    reaches a loaded skill; this helper raises ValueError like the parser.
     """
     from relaymind.skills.registry import parse_example_requests
 
