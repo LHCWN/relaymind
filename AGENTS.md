@@ -98,10 +98,22 @@ ruff check .
 ruff format --check .
 ```
 
-Run the full deterministic suite `pytest -n auto --dist loadfile` before the
-pull request is ready to merge, and whenever the change touches shared
-behavior. CI runs the full suite on every pull request, so the local full run
-confirms the merge candidate, not each commit.
+Run the fast local subset when a targeted run is too narrow but a full run is
+not needed:
+
+```bash
+pytest -n auto --dist loadfile -m "not live and not slow"
+```
+
+Run the full deterministic suite `pytest -n auto --dist loadfile` once on the
+final code and test state before the pull request is ready to merge when the
+change touches shared behavior, such as `src/relaymind/`, schemas, config
+defaults, startup, or a cross-package contract. Opening a draft pull request
+does not require that run. A docs-only change does not need it; a test-only
+change runs the affected files. Do not repeat a green full run after edits that
+change only documentation or comments; reuse that result unless code or tests
+changed. CI runs the full suite on every pull request, so the local full run
+confirms the merge candidate, not each commit or draft update.
 
 ## Commands
 
